@@ -39,3 +39,6 @@ Seleção de vias GTFS por alinhamento e continuidade do nível anterior, em vez
 
 ## 0.3.6.2 — ajustes iniciais
 Zoom inicial 6× (antes 5×) e volume padrão do canal Meu veículo 35% (antes 100%), com controles manuais preservados. Sem alteração de ambiente, física ou inclinação. Teste de sincronização dos valores iniciais.
+
+## 0.3.6.3
+Emendas visuais em nós OSM conectados entre níveis, sem conectar cruzamentos independentes. Tráfego segue mão direita, suavização da posição lateral entre segmentos e escolha antecipada de próxima via permitida, sem retorno automático na contramão. Jogador nasce na faixa correta, mantém controle livre. Ônibus limita deslocamento lateral e pode ajustar orientação quando bloqueado. Hitboxes retangulares de veículos >=5,8 m reduzidas 10% comprimento e 12% largura; sprites e carros comuns preservados. CI e teste no viaduto real pendentes.

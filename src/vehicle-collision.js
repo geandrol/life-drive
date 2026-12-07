@@ -1,5 +1,5 @@
 import {vehicleSize} from './vehicle-art.js';
-export function vehicleBox(v){const [length,width]=v.pedestrian?[.65,.65]:v.bus?[11,2.6]:vehicleSize(v.model||(v.moto?'moto':'sedan'));return {x:v.x,y:v.y,a:v.a??v.r?.angle??0,length,width,l:v.l??0}}
+export function vehicleBox(v){const [rawLength,rawWidth]=v.pedestrian?[.65,.65]:v.bus?[11,2.6]:vehicleSize(v.model||(v.moto?'moto':'sedan'));const large=rawLength>=5.8,length=rawLength*(large?.90:1),width=rawWidth*(large?.88:1);return {x:v.x,y:v.y,a:v.a??v.r?.angle??0,length,width,l:v.l??0}}
 function axes(b){const c=Math.cos(b.a),s=Math.sin(b.a);return [[c,s],[-s,c]]}
 export function projectedRadius(b,axis){const [u,v]=axes(b);return Math.abs(u[0]*axis[0]+u[1]*axis[1])*b.length/2+Math.abs(v[0]*axis[0]+v[1]*axis[1])*b.width/2}
 export function overlapDepth(a,b){if(a.l!==b.l||![a.x,a.y,b.x,b.y].every(Number.isFinite))return 0;const dx=b.x-a.x,dy=b.y-a.y;let depth=Infinity;for(const axis of [...axes(a),...axes(b)]){const d=projectedRadius(a,axis)+projectedRadius(b,axis)-Math.abs(dx*axis[0]+dy*axis[1]);if(d<=1e-6)return 0;depth=Math.min(depth,d)}return depth}
