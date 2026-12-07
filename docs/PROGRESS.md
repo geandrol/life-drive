@@ -1,3 +1,3 @@
 # Progresso
 
-0.0.4: limite OSM 3049443 reconstruído a partir de quatro trechos externos. Bloqueio de saída, marcadores nas interseções de ruas com limite, nomes por lado geográfico (a confirmar por relações vizinhas/GeoSampa), minimapa e tráfego restrito. 2D preservado. Build e teste de navegador pendentes. Próximo: validar travessias e nomes, semáforos e faixas.
+0.0.5: semáforos nos nodes OSM conectados às vias, fases simuladas, parada de NPCs, desaceleração em curvas, travessias cadastradas e contagem no HUD. Testes unitários adicionados, execução e navegador pendentes. A importação original não solicita todos os nodes de travessia; cobertura parcial. Não há planos semafóricos reais, sincronização de cruzamentos complexos ou penalidade para jogador. Divisas anteriores preservadas, nomes ainda a validar. Próximo: estabelecimentos.
