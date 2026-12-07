@@ -45,3 +45,6 @@ Emendas visuais em nós OSM conectados entre níveis, sem conectar cruzamentos i
 
 ## 0.3.6.4
 Ponto de parada separado da posição gráfica do semáforo. Associação de faixa mapeada à aproximação por direção e nível; parada 0,8 m antes da borda da faixa (3 m de extensão), considerando comprimento visual do veículo. Carros e ônibus antecipam frenagem em segmentos anteriores e limitam avanço no vermelho/amarelo. Sem faixa associada, mantém recuo anterior. Teste sintético; conferência no cruzamento real pendente.
+
+## 0.3.6.5
+Ônibus: rejeita correspondência GTFS com via de mão única em sentido proibido; corrige deslocamento lateral na normal da via e limita centro do ônibus à faixa direita em mão dupla. Sem faixa associada, linha de parada 1,5 m antes da posição gráfica longitudinal do semáforo, considerando para-choque. Testes de regressão; validação no trecho real pendente.

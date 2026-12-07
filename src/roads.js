@@ -31,7 +31,7 @@ export function pickRoadAlong(X,Y,from,candidates,oldX,oldY){
 
 /** Match GTFS to aligned roads, preserving the deck across grade-separated crossings. */
 export function matchBusRoad(base,candidates,previous=null){
- let best=null,score=Infinity;for(const r of candidates){const h=projection(base.x,base.y,r),alignment=Math.abs(Math.cos(h.angle-base.r.angle));if(alignment<.72||h.distance>Math.max(7,r.w/2+3))continue;
+ let best=null,score=Infinity;for(const r of candidates){const h=projection(base.x,base.y,r),alignment=Math.abs(Math.cos(h.angle-base.r.angle));if(alignment<.72||h.distance>Math.max(7,r.w/2+3))continue;const travel=Math.cos(h.angle-base.r.angle)>=0?1:-1;if(!directions(r.t||{}).includes(travel))continue;
  if(previous&&r.l!==previous.l&&!connected(r,previous,base.x,base.y))continue;
  const value=h.distance+(1-alignment)*12+(previous&&r.l!==previous.l?1.5:0);
  if(value<score){score=value;best=r}}
