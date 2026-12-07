@@ -7,7 +7,7 @@ const districts=candidates.filter(e=>e.tags?.admin_level==='9'||e.tags?.admin_le
 const rel=districts.length===1?districts[0]:candidates.length===1?candidates[0]:null;
 if(!rel)throw Error('Distrito ambíguo: '+JSON.stringify(candidates.map(e=>({id:e.id,tags:e.tags}))));
 console.log('Relação candidata',rel.id,rel.tags);
-const data=await query('[out:json][timeout:240];rel('+rel.id+');map_to_area->.a;(way(area.a)[highway];way(area.a)[building];way(area.a)[railway];way(area.a)[leisure];way(area.a)[waterway];nwr(area.a)[amenity];nwr(area.a)[shop];node(area.a)[highway=traffic_signals];node(area.a)[highway=crossing];nwr(area.a)[railway~"^(station|halt)$"];);out geom;');
+const data=await query('[out:json][timeout:240];rel('+rel.id+');map_to_area->.a;(way(area.a)[highway];way(area.a)[building];way(area.a)[railway];way(area.a)[leisure];way(area.a)[waterway];nwr(area.a)[amenity];nwr(area.a)[shop];node(area.a)[highway=traffic_signals];node(area.a)[highway=crossing];nwr(area.a)[railway~"^(station|halt)$"];nwr(area.a)[public_transport=station][train=yes];);out geom;');
 const roads=data.elements.filter(e=>e.type==='way'&&e.tags?.highway).length;
 const buildings=data.elements.filter(e=>e.type==='way'&&e.tags?.building).length;
 if(!roads||!buildings)throw Error('Mapa incompleto');

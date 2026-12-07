@@ -1,2 +1,2 @@
-# 0.1.0
-Personagem controlável, entrada e saída do carro parado na superfície, câmera acompanha o jogador, carro permanece no mapa e é obstáculo aos NPCs, caminhada/corrida, colisão com polígonos de edifícios, ferrovias e veículos aproximada, identificação de locais próximos com E. Sem entrada em interiores, troca de carro ou embarque jogável ainda. Reset volta ao veículo inicial. Testes e deploy pendentes.
+# 0.1.0.3
+Ônibus: fila parada atrás não bloqueia a saída, espera de reinserção limitada a 8 s quando não há obstáculo imediato, frenagem por veículos e semáforos preservada. Trens: estações em relações OSM reconhecidas, paradas próximas da extremidade associadas ao limite seguro dos vagões, início antes da primeira estação, pausa de 22 s e contadores no HUD. Reimportar mapa se estações ausentes. Testes adicionados; sem validação visual. A prevenção de colisões continua aproximada.
