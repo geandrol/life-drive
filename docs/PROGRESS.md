@@ -1,2 +1,2 @@
-# 0.1.2.6
-Farmácias: mobiliário orientado pela fachada, colisões em coordenadas locais rotacionadas, prioridade a balcão e caixa com tentativas de encaixe, corredores e setores conforme espaço. Quatro estilos anteriores preservados. Plantas ilustrativas. Validação visual pendente.
+# 0.1.2.7
+Todos os tipos de interior suportados usam coordenadas locais alinhadas à fachada, mobiliário próprio e colisões independentes. A imagem 2D é rasterizada em canvas sob demanda e reutilizada, dimensionada ao polígono real. Referência visual gerada serve de inspiração, não textura pronta. Layouts ilustrativos; locais sem prédio/porta associada não são acessíveis. CI e teste visual pendentes.
