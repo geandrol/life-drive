@@ -1,2 +1,2 @@
-# 0.1.2.2
-Mapa livre com botão e M, arrastar por ponteiro, zoom ancorado ao cursor, mapa inteiro, centralização no jogador, marcadores de jogador/carro, vias, ferrovias, estações, construções em zoom alto. Simulação pausada enquanto aberto, câmera e zoom do jogo preservados. CI anterior aprovada, nova validação e navegador pendentes.
+# 0.1.2.3
+Pontos GTFS ajustados à calçada estimada na direção do serviço quando há via compatível e posição livre, deslocamento máximo 18 m, coordenadas originais preservadas em memória. Paradas e passageiros usam a posição ajustada. Marcadores de estabelecimentos no mapa, filtro por categoria, nomes em zoom alto e redução de sobreposição. Posições sem correspondência segura permanecem originais. CI e validação visual pendentes.
