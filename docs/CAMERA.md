@@ -1,0 +1,2 @@
+# 0.2.5 — câmera ortográfica inclinada
+Inclinação externa padrão de 15° a partir da vertical: solo projetado por cos(15°), altura por sin(15°). Paredes visíveis e telhados deslocados pela altura OSM (height, building:levels, fallback 3,5 m; limite 24 m). Ordem aproximada por profundidade. Interiores, mapa grande, radar, colisões e coordenadas permanecem 2D. Configurações permitem retornar à visão clássica. Não é engine 3D nem perspectiva com ponto de fuga. CI e verificação visual pendentes.
