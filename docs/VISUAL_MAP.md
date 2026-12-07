@@ -15,3 +15,6 @@ Luz solar fixa com azimute e elevação compartilhados, sombras proporcionais à
 
 ## Fase 6 — 0.3.1
 Ciclo de 24 minutos reais por dia virtual, inicia às 08h, pausa com mapa/configurações e possui modos fixos dia, fim de tarde e noite. Relógio, luz solar direcional variável, transições e iluminação cenográfica de postes, veículos, fachadas e postos. Postos redesenhados em sprites vetoriais originais, paletas inspiradas em marcas e logo somente quando aprovado, ilha de bombas, cobertura parcial, vagas de 5,3 m ou 5,6 m. Validação geométrica de lote inteiro contra todas as vias de superfície próximas; acesso separado do pátio. Se não houver espaço livre, não cria vaga fictícia sobre pista. HUD busca postos utilizáveis. Sem garantia de reprodução exata do imóvel real; não há importação de fotografias. CI e teste visual pendentes.
+
+## 0.3.1.1 — correção de postos
+Corrigida chave faltante no gerador de pátios (CI anterior falhou por SyntaxError). Pátio integralmente afastado das vias, acesso de 4 m separado, validação contra vias vizinhas e projeção real do segmento; pintura termina na borda da pista. Cobertura ampliada e marcador deslocado para dentro do pátio. Trilhos verificados por segmento. Teste de regressão de acesso estreito. Validação visual no mapa real ainda pendente.
