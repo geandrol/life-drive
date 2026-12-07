@@ -1,0 +1,3 @@
+# GTFS SPTrans
+
+Executar Actions > Importar ônibus SPTrans > Run workflow (main). Fonte oficial: https://www.sptrans.com.br/desenvolvedores . Se download exigir autenticação, obter ZIP pela área de desenvolvedores e executar `python tools/import-sptrans.py arquivo.zip`. Não contornar autenticação. Conferir termos de uso antes de redistribuir. A importação recorta shapes ao limite OSM e relaciona pontos via uma viagem representativa por variante. O jogo usa geometria oficial e paradas simuladas de 9 s, não horários reais. Sem GTFS não aparecem ônibus fictícios. Ônibus oficiais ainda não obedecem diretamente aos semáforos; interação com trânsito é aproximada e nível inferido. Testar antes de publicar como funcionalidade estável.

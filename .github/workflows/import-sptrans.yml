@@ -1,0 +1,24 @@
+name: Importar ônibus SPTrans
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar GTFS oficial
+        run: |
+          curl -fL --retry 2 --max-time 300 'https://www.sptrans.com.br/umbraco/Surface/PerfilDesenvolvedor/BaixarGTFS?memberName=sptrans' -o /tmp/sptrans.zip
+          python -m zipfile -t /tmp/sptrans.zip
+      - run: python tools/import-sptrans.py /tmp/sptrans.zip
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/maps/sptrans.json
+          if ! git diff --cached --quiet; then
+            git commit -m "data: itinerarios e pontos SPTrans"
+            git push
+          fi
