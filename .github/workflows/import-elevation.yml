@@ -1,6 +1,15 @@
 name: Importar relevo real
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-elevation.yml'
+      - 'tools/import-elevation.py'
+  
+concurrency:
+  group: import-elevation
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -16,7 +25,7 @@ jobs:
       - name: Baixar Copernicus GLO-30
         run: |
           tile=Copernicus_DSM_COG_10_S24_00_W047_00_DEM
-          curl -fL --retry 2 --max-time 240 "https://copernicus-dem-30m.s3.amazonaws.com/$tile/$tile.tif" -o /tmp/elevation.tif
+          curl -fL --retry 2 --max-time 240 "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/$tile/$tile.tif" -o /tmp/elevation.tif
       - run: python tools/import-elevation.py --raster /tmp/elevation.tif --source "Copernicus DEM GLO-30" --step 30
       - run: |
           git config user.name "github-actions[bot]"
@@ -24,5 +33,6 @@ jobs:
           git add public/maps/elevation.json
           if ! git diff --cached --quiet; then
             git commit -m "data: relevo real de Guaianases Copernicus DEM"
+            git pull --rebase origin main
             git push
           fi

@@ -1,2 +1,2 @@
-# 0.1.0.3
-Ônibus: fila parada atrás não bloqueia a saída, espera de reinserção limitada a 8 s quando não há obstáculo imediato, frenagem por veículos e semáforos preservada. Trens: estações em relações OSM reconhecidas, paradas próximas da extremidade associadas ao limite seguro dos vagões, início antes da primeira estação, pausa de 22 s e contadores no HUD. Reimportar mapa se estações ausentes. Testes adicionados; sem validação visual. A prevenção de colisões continua aproximada.
+# 0.1.0.4
+Zoom máximo 16 (antes 9), roda do mouse, indicador. Importação de relevo agora dispara ao alterar workflow/importador em main, além de acionamento manual; endpoint regional AWS, rebase antes de publicar. Sombreamento reforçado e modo curvas no mapa. Arquivo elevation.json ainda ausente no início da alteração; publicação dos dados e deploy não confirmados. O relevo é DSM Copernicus, não MDT nem geometria 3D.
