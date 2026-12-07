@@ -1,2 +1,2 @@
-# 0.1.2.4
-Marcadores do mapa interativo com emojis por categoria, transporte, jogador e carro; filtros com emojis, tamanho constante na tela, nomes em zoom alto, redução de sobreposição e bordas coloridas. Renderização depende das fontes emoji do navegador/sistema. Versão anterior validada, nova CI e deploy pendentes.
+# 0.1.2.5
+Farmácias em 2D ortogonal, inspiradas na referência visual: balcão de medicamentos, caixa, corredores, gôndolas, higiene, espera, promoções, estoque e atendimento/refrigerados quando há espaço. Quatro paletas estáveis por estabelecimento, layout orientado pela fachada e adaptado ao polígono. Móveis mantêm colisão e entrada livre. Não usa imagem estática nem plantas internas reais. CI e navegador pendentes.

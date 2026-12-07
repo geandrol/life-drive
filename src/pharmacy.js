@@ -1,0 +1,20 @@
+// Original orthographic 2D artwork inspired by a Brazilian pharmacy floor plan.
+export const pharmacyStyles=[{name:'Clássica',accent:'#c12e36',floor:'#e8e5de',shelf:'#f5f6f4',seat:'#365d91'},{name:'Moderna',accent:'#126f87',floor:'#e3ecec',shelf:'#f7f9f8',seat:'#367d83'},{name:'Popular',accent:'#e28b22',floor:'#e9e1d3',shelf:'#f1e9da',seat:'#835b36'},{name:'Clínica',accent:'#37835c',floor:'#e5e9e1',shelf:'#f7faf6',seat:'#65927b'}];
+export function pharmacyStyle(place){let h=2166136261;for(const c of String(place.name)+'|'+String(place.p||place.interior?.building.box||'')){h=Math.imul(h^c.charCodeAt(0),16777619)}return pharmacyStyles[(h>>>0)%pharmacyStyles.length]}
+export function pharmacyLayout(place,put){const {building:b,door}=place.interior,[x0,y0,x1,y1]=b.box,W=x1-x0,H=y1-y0;const style=pharmacyStyle(place);const vertical=Math.abs(door.n[1])>=Math.abs(door.n[0]);const D=vertical?W:H,L=vertical?H:W;
+ // Coordinates u run across the storefront; v runs inward from the door-facing wall.
+ const rev=vertical?door.n[1]<0:door.n[0]<0;
+ const add=(u,v,w,h,type)=>{let q=rev?v:L-v-h;return vertical?put(x0+u,y0+q,w,h,type):put(x0+q,y0+u,h,w,type)};
+ // Rear dispensing counter, side shelves, center aisles, checkout near front.
+ add(.9,L-2.0,Math.min(5.5,D-1.8),.9,'rx-counter');
+ if(D>7&&L>7){add(D-2.5,L-2.7,1.5,1.7,'stock');add(D-2.6,L-5.0,1.6,1.2,'consult');add(.8,1.0,Math.min(2.3,D/3),.7,'waiting')}
+ add(Math.max(.8,D-3.3),1.1,Math.min(2.4,D/3),.85,'ph-checkout');
+ for(let v=2.8;v+1.6<L-2.7;v+=4.8){for(let u=2.5;u+1<D-1.5;u+=3.0){const h=Math.min(3.6,L-2.7-v);if(h<1.5)continue;add(u,v,1.05,h,Math.round(u/3)%2?'hygiene':'rx-shelf')}}
+ for(let v=2.8;v+1.5<L-2.6;v+=2.6){add(.7,v,.65,1.8,'rx-shelf');add(D-1.35,v,.65,1.8,'hygiene')}
+ if(D>6&&L>6)add(D/2-.6,1.2,1.2,.85,'promo');
+ if(D>10&&L>10)add(D-2.1,L-3.9,1.1,.8,'fridge');
+ return style}
+const colors=['#ecb44c','#e36a65','#6aa3cb','#c9e1e9','#8ab77b','#d6a6c8','#f5f0dc'];
+export function paintPharmacyFixture(g,f,style,zoom){const {x,y,w,h,type}=f;if(!['rx-counter','stock','consult','waiting','ph-checkout','rx-shelf','hygiene','promo','fridge'].includes(type))return false;g.save();g.translate(x,y);g.fillStyle='#243a3030';g.fillRect(.12,.15,w,h);g.fillStyle=style.shelf;g.fillRect(0,0,w,h);g.strokeStyle='#7a8584';g.lineWidth=.055;g.strokeRect(0,0,w,h);
+if(['rx-shelf','hygiene','promo','fridge'].includes(type)){const vertical=h>w;g.fillStyle=style.accent;if(vertical)g.fillRect(w/2-.045,0,.09,h);else g.fillRect(0,h/2-.045,w,.09);for(let j=.12;j<h-.12;j+=.27)for(let i=.1;i<w-.1;i+=.23){g.fillStyle=colors[Math.floor((i*19+j*27+(type==='hygiene'?3:0))%colors.length)];g.fillRect(i,j,.16,.19);g.fillStyle='#ffffff80';g.fillRect(i+.02,j+.03,.12,.035)}if(type==='fridge'){g.fillStyle='#aee4f144';g.fillRect(.05,.05,w-.1,h-.1)}}else if(type==='ph-checkout'||type==='rx-counter'){g.fillStyle=style.accent;g.fillRect(0,0,w,.12);g.fillStyle='#29383d';g.fillRect(w*.36,h*.25,.44,.28);g.fillStyle='#8cb2bd';g.fillRect(w*.36+.045,h*.25+.045,.35,.19);g.fillStyle='#404b50';g.fillRect(w*.7,h*.32,.17,.25)}else if(type==='waiting'){g.fillStyle=style.seat;const n=Math.max(1,Math.floor(Math.max(w,h)/.55));for(let i=0;i<n;i++){if(w>=h)g.fillRect(i*w/n+.04,.08,w/n-.08,h-.16);else g.fillRect(.08,i*h/n+.04,w-.16,h/n-.08)}}else if(type==='stock'){g.fillStyle='#b18c62';for(let j=.1;j<h-.1;j+=.48)for(let i=.1;i<w-.1;i+=.48){g.fillRect(i,j,.38,.38);g.fillStyle='#92704d';g.fillRect(i+.16,j,.05,.38);g.fillStyle='#b18c62'}}else if(type==='consult'){g.fillStyle='#b4c8ce';g.fillRect(.12,.12,w-.24,h*.4);g.fillStyle='#384951';g.fillRect(w*.4,h*.65,.35,.3)}
+const label=({'rx-counter':'Medicamentos','ph-checkout':'Caixa','hygiene':'Higiene','promo':'Ofertas','stock':'Estoque','consult':'Atendimento','fridge':'Refrigerados','waiting':'Espera'})[type];if(label&&zoom>=8){g.font='bold '+Math.min(.32,w/Math.max(3,label.length)*1.7)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle=style.accent;g.fillRect(0,-.28,w,.28);g.fillStyle='#fff';g.fillText(label,w/2,-.14,w-.05)}g.restore();return true}
