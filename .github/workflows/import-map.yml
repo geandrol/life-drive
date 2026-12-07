@@ -1,23 +1,48 @@
-name: Importar mapa Guaianases
+name: Importar mapa Guaianases e Lajeado
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/import-guaianases.mjs'
+      - '.github/workflows/import-map.yml'
 permissions:
   contents: write
+concurrency:
+  group: map-expansion
+  cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node tools/import-guaianases.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Atualizar relevo
+        continue-on-error: true
+        run: |
+          pip install rasterio numpy pyproj
+          tile=Copernicus_DSM_COG_10_S24_00_W047_00_DEM
+          curl -fL --retry 2 --max-time 240 "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/$tile/$tile.tif" -o /tmp/elevation.tif
+          python tools/import-elevation.py --raster /tmp/elevation.tif --source "Copernicus DEM GLO-30" --step 30
+      - name: Atualizar itinerários SPTrans
+        continue-on-error: true
+        run: |
+          curl -fL --retry 2 --max-time 300 'https://www.sptrans.com.br/umbraco/Surface/PerfilDesenvolvedor/BaixarGTFS?memberName=sptrans' -o /tmp/sptrans.zip
+          python -m zipfile -t /tmp/sptrans.zip
+          python tools/import-sptrans.py /tmp/sptrans.zip
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/maps/
           if ! git diff --cached --quiet; then
-            git commit -m "data: importar mapa OSM de Guaianases"
+            git commit -m "data: expandir mapa real para Lajeado"
+            git pull --rebase origin main
             git push
           fi

@@ -12,5 +12,5 @@ export function makeBoundary(data,project){
  function inside(x,y){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){let a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])yes=!yes}return yes}
  const edges=parts.flatMap(o=>o.p.slice(1).map((q,i)=>({p:o.p[i],q,name:o.name})));
  function crossings(p,q){const dx=q[0]-p[0],dy=q[1]-p[1],hits=[];for(const e of edges){const ex=e.q[0]-e.p[0],ey=e.q[1]-e.p[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-8)continue;const ax=e.p[0]-p[0],ay=e.p[1]-p[1],t=(ax*ey-ay*ex)/den,u=(ax*dy-ay*dx)/den;if(t>=0&&t<=1&&u>=0&&u<=1)hits.push({x:p[0]+t*dx,y:p[1]+t*dy,name:e.name,angle:Math.atan2(dy,dx),t})}return hits.sort((a,b)=>a.t-b.t)}
- return {ring,parts,inside,crossings};
+ return {ring,parts,inside,crossings,coverage:data.coverage||['Guaianases']};
 }
