@@ -4,8 +4,8 @@ export function grade(t,x,y,angle,layer=0){if(!t||layer!==0)return null;const d=
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Grade is rise/run, signed in the direction of travel. Cap DSM artifacts.
-export function gravityOnSlope(slope){const g=clamp(Number.isFinite(slope)?slope:0,-.35,.35);return -9.81*g/Math.hypot(1,g)}
-export function playerSpeed(v,throttle,brake,dt,slope){if(brake){const dec=9*dt;return Math.sign(v)*Math.max(0,Math.abs(v)-dec)}const gravity=gravityOnSlope(slope);let next=v+(5*throttle+gravity)*dt;if(!throttle&&Math.abs(v)<.08&&Math.abs(gravity)<.2)return 0;next*=Math.exp(-dt*(throttle?.13:1.1));return clamp(next,-5,23)}
+export function gravityOnSlope(slope){const g=clamp(Number.isFinite(slope)?slope:0,-.35,.35);return g===0?0:-9.81*g/Math.hypot(1,g)}
+export function playerSpeed(v,throttle,brake,dt,slope){if(brake){const dec=9*dt;return Math.sign(v)*Math.max(0,Math.abs(v)-dec)||0}const gravity=gravityOnSlope(slope);let next=v+(5*throttle+gravity)*dt;if(!throttle&&Math.abs(v)<.08&&Math.abs(gravity)<.2)return 0;next*=Math.exp(-dt*(throttle?.13:1.1));return clamp(next,-5,23)}
 export function slopeTarget(base,slope,kind='car'){const g=clamp(Number.isFinite(slope)?slope:0,-.35,.35),factor=kind==='bus'?2.6:kind==='moto'?1.25:1.8;return base*clamp(1-Math.max(0,g)*factor,.35,1)}
 export function slopeAcceleration(base,slope){return Math.max(.2,base+gravityOnSlope(slope))}
 export function walkingSpeed(base,slope){const g=clamp(Number.isFinite(slope)?slope:0,-.35,.35);return base*clamp(Math.exp(-3.5*(Math.abs(g+.05)-.05)),.35,1.2)}
