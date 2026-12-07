@@ -1,0 +1,2 @@
+# Paradas junto à calçada — 0.1.0.2
+Deslocamento lateral calculado a partir da largura OSM, sentido do GTFS e lado do ponto; aproximação suave nos últimos 28 m, permanência durante 12 s, retorno gradual em 22 m e espera por espaço para reinserção. Ponto no lado oposto não autoriza atravessar contramão. A geometria da calçada é estimada, e não há garantia de baia real nem de colisão perfeita nas curvas. Sem via associada, mantém a trajetória GTFS. Testes adicionados; validação e deploy pendentes.
