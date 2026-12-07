@@ -36,3 +36,6 @@ Seleção de segmento conectado orientada pelo movimento nas extremidades, prese
 
 ## 0.3.6.1 — ônibus em viadutos
 Seleção de vias GTFS por alinhamento e continuidade do nível anterior, em vez de via mais próxima em XY. Ônibus nasce no nível e faixa correspondentes; em vias de mão única com múltiplas faixas utiliza o mesmo deslocamento lateral do tráfego. Rejeição de hitboxes com coordenadas não finitas. Testes sintéticos; reprodução específica no navegador ainda pendente.
+
+## 0.3.6.2 — ajustes iniciais
+Zoom inicial 6× (antes 5×) e volume padrão do canal Meu veículo 35% (antes 100%), com controles manuais preservados. Sem alteração de ambiente, física ou inclinação. Teste de sincronização dos valores iniciais.
