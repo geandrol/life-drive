@@ -21,3 +21,6 @@ Corrigida chave faltante no gerador de pátios (CI anterior falhou por SyntaxErr
 
 ## Fase 7 — 0.3.2
 Clima automático com períodos de 95 s e modos fixos, chuva/neblina graduais, tempestade com clarões moderados, umidade do pavimento e reflexos aproximados de faróis. Sem alterar aderência, colisão ou GPS. Efeitos externos não desenhados no interior; mapa e HUD preservados. Testes de transição e umidade; CI e validação visual pendentes.
+
+## Fase 8 — 0.3.3
+Web Audio API com síntese original, sem arquivos externos: motor variável, até três fontes de trânsito espacial com atenuação/pan estéreo, som ambiente diurno/noturno, chuva, trovão, freio, colisão, passos, portas, serviços e pássaros. Buzina J e botão. Volume separado, ativação após gesto, silêncio com pausa/aba oculta, ambiente abafado no interior. Sons são aproximações sintetizadas, não gravações realistas; sem música de rádio. Testes de funções puras; CI e teste auditivo em Android pendentes.
