@@ -3,3 +3,6 @@ Dano visual procedural desde a primeira perda de condição: seis níveis, arran
 
 ## 0.2.4.1
 Marcador de condição acima do carro do jogador, mesmo estacionado, e NPCs danificados. Barra e percentual em cores, tamanho constante em tela, posição acompanha veículo e rotação. Opção nas configurações. Arredondamento não exibe 100% com dano nem 0% com motor ainda funcional. CI e teste visual pendentes.
+
+## 0.2.4.2
+A abertura do jogo e Reiniciar jogo iniciam condição 100%, sem marcas e com 25 L. Dados antigos de combustível/danos deixam de ser restaurados no carregamento da página. Recarga interna do mapa e reposicionamento não restauram condição ou tanque; entrar/sair e oficinas mantêm o comportamento durante a sessão. CI e conferência no navegador pendentes.
