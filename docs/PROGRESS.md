@@ -1,2 +1,2 @@
-# 0.1.2.1
-Interiores integrados ao mapa com teto oculto somente no prédio ativo. Entrada verde estimada na fachada voltada à via, interação E perto da porta, saída no mesmo local, câmera contínua. Móveis gerados por categoria e recortados pelo polígono OSM, colisão interna. Apenas estabelecimentos associados a edifício e entrada inferida; não são plantas internas verificadas nem endereços de portas oficiais. Sem compra/serviço nesta versão. CI e visual pendentes.
+# 0.1.2.2
+Mapa livre com botão e M, arrastar por ponteiro, zoom ancorado ao cursor, mapa inteiro, centralização no jogador, marcadores de jogador/carro, vias, ferrovias, estações, construções em zoom alto. Simulação pausada enquanto aberto, câmera e zoom do jogo preservados. CI anterior aprovada, nova validação e navegador pendentes.
