@@ -33,3 +33,6 @@ Sete perfis de síntese harmônica distintos: carros comuns, esportivos, SUVs/ut
 
 ## 0.3.6 — transição de níveis
 Seleção de segmento conectado orientada pelo movimento nas extremidades, preserva cruzamentos sem conexão entre níveis. Colisões usam nível de destino na transição, ignorando outros níveis; bombas só bloqueiam superfície. Limites regionais preservados. Testes sintéticos de rampas e cruzamentos; validação no mapa real pendente.
+
+## 0.3.6.1 — ônibus em viadutos
+Seleção de vias GTFS por alinhamento e continuidade do nível anterior, em vez de via mais próxima em XY. Ônibus nasce no nível e faixa correspondentes; em vias de mão única com múltiplas faixas utiliza o mesmo deslocamento lateral do tráfego. Rejeição de hitboxes com coordenadas não finitas. Testes sintéticos; reprodução específica no navegador ainda pendente.
