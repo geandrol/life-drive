@@ -37,7 +37,7 @@ import {makeTextures,roofType,collectPlaces} from "./art.js";
 import {phase,approachGroup,collectSignals} from "./signals.js";
 import {makeBoundary} from "./boundary.js";
 const $=id=>document.getElementById(id),c=$('c'),ctx=c.getContext('2d'),keys=new Set();
-let roadJoins=[];let roads=[],buildings=[],rails=[],greens=[],segments=[],grid=new Map(),tiles=new Map(),arcs=[],outgoing=new Map(),traffic=[],current,spawn,ready=false,loading=false,x=0,y=0,a=0,v=0,zoom=6,last=performance.now(),tick=0,layers=[0],mini=null;
+let roadJoins=[];let roads=[],buildings=[],rails=[],greens=[],segments=[],grid=new Map(),tiles=new Map(),arcs=[],outgoing=new Map(),traffic=[],current,spawn,ready=false,loading=false,x=0,y=0,a=0,v=0,zoom=9.4,last=performance.now(),tick=0,layers=[0],mini=null;
 const audio=new GameAudio();let audioThrottle=0;
 let terrain=null,relief=null;
 let ride=null,requested=false,lastRideStop=null,ridePanelClock=0;
