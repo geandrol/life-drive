@@ -1,0 +1,3 @@
+# Importação de Guaianases
+
+Execute `node tools/import-guaianases.mjs` ou Actions > Importar mapa Guaianases > Run workflow. A relação OSM 3049443 é candidata e o script verifica nome e boundary. A cobertura é baseada no OSM, não certificada pela prefeitura. Confirmar geometria e limites com GeoSampa antes de implementar divisas. O resultado inclui vias que cruzam a área, não recortadas. A aplicação carrega public/maps/guaianases.json automaticamente quando disponível. O workflow é manual para evitar consultas repetidas à API pública. Ainda sem setores e sem colisões; construções são caixas aproximadas. Dados © OpenStreetMap contributors, ODbL.

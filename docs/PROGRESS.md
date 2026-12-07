@@ -1,3 +1,3 @@
 # Progresso
 
-Fundação 0.0.1: código inicial Babylon.js/TypeScript/Vite. Importação manual de JSON Overpass com geometria, câmera aérea, carro e volumes aproximados. Sem validação de build ou navegador até o momento. Sem mapa completo incorporado. Preservação da versão 2D ainda pendente. Próximo passo: validar build, obter limites oficiais e processar mapa por setores.
+0.0.2 experimental: importador do distrito por relação OSM, workflow manual, carregamento automático quando publicado, fallback manual, iluminação sem reflexo especular. Importação, build e cobertura ainda não validados. Próximos passos: executar workflow, verificar limites oficiais GeoSampa, dividir em setores e gerar geometria fiel, colisões e divisas.

@@ -1,12 +1,13 @@
 {
   "name": "life-drive",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "map:import": "node tools/import-guaianases.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^8.0.0"
