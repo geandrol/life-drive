@@ -6,3 +6,6 @@ Ruas com variação determinística de tons de asfalto, superfícies de terra, c
 
 ## Fase 3 — 0.2.8
 Postes, luminárias, lixeiras, bancos, placas decorativas e vasos, com geração determinística em vias de superfície e abrigos candidatos junto a pontos GTFS ajustados. Verificação de distância de vias, construções, trilhos, travessias, entradas, paradas e áreas de serviço; espaçamento entre objetos. Geração no carregamento, render apenas em zoom próximo e área visível, opção desligável. Objetos são cenográficos, sem colisão física nem iluminação noturna nesta fase; posição e aparência não são inventário real. CI e teste visual pendentes.
+
+## Fase 4 — 0.2.9
+Vegetação procedural variada: árvores frondosas, palmeiras, floridas, arbustos e flores. Sombras leves e movimento suave de copa, compatível com inclinação de 15°. Distribuição estável em polígonos verdes OSM (inclui jardins, bosques e áreas de recreação), recorte por área visível e cache limitado de validação. Evita ruas, construções, trilhos, áreas de serviço, entradas e mobiliário urbano. Opção para voltar à vegetação simples. Espécies e posições decorativas, não inventário botânico real; sem colisões novas. CI e verificação visual pendentes.
