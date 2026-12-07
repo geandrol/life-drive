@@ -4,7 +4,27 @@ export function laneCount(t){const d=directions(t),n=parseInt(t.lanes,10),f=pars
 export function roadWidth(t){const w=parseFloat(t.width),lanes=laneCount(t);if(Number.isFinite(w)&&w>2&&w<50)return Math.max(w,directions(t).length===2?5:2.8);return Math.max(lanes*3.15,({primary:10,secondary:9,tertiary:8,residential:6.4,unclassified:6.4,service:4.5,living_street:5,trunk:12}[t.highway]||5.5)*(directions(t).length===1?.65:1))}
 export function driveable(t){if(!/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|track)(_link)?$/.test(t.highway||''))return false;const access=t.motorcar??t.motor_vehicle??t.vehicle??t.access;return !['no','private'].includes(access)}
 export function projection(X,Y,r){const dx=r.q[0]-r.p[0],dy=r.q[1]-r.p[1],len=Math.hypot(dx,dy)||1,t=Math.max(0,Math.min(1,((X-r.p[0])*dx+(Y-r.p[1])*dy)/(len*len)));const px=r.p[0]+t*dx,py=r.p[1]+t*dy;return {t,p:[px,py],distance:Math.hypot(X-px,Y-py),angle:Math.atan2(dy,dx)}}
-export function connected(r,from,X,Y){if(!from||r===from)return true;const sameLevel=r.l===from.l;const near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.35;for(let i=0;i<2;i++)for(let j=0;j<2;j++){const p=i?r.q:r.p,q=j?from.q:from.p;const shared=(r.nodes[i]!=null&&r.nodes[i]===from.nodes[j])||near(p,q)&&sameLevel;if(shared&&Math.hypot(X-p[0],Y-p[1])<=Math.max(r.w,from.w)/2+2)return true}return sameLevel&&r.id===from.id&&projection(X,Y,r).distance<=r.w/2&&projection(X,Y,from).distance<=from.w/2}
+export function connected(r,from,X,Y){if(!from||r===from)return true;const sameLevel=r.l===from.l;const near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.35;for(let i=0;i<2;i++)for(let j=0;j<2;j++){const p=i?r.q:r.p,q=j?from.q:from.p;const shared=(r.nodes?.[i]!=null&&r.nodes[i]===from.nodes?.[j])||near(p,q)&&sameLevel;if(shared&&Math.hypot(X-p[0],Y-p[1])<=Math.max(r.w,from.w)/2+2)return true}return sameLevel&&r.id===from.id&&projection(X,Y,r).distance<=r.w/2&&projection(X,Y,from).distance<=from.w/2}
 export function pickRoad(X,Y,from,candidates){let s=null,d=Infinity,best=Infinity;for(const r of candidates){if(!connected(r,from,X,Y))continue;const p=projection(X,Y,r),edge=p.distance-r.w/2,score=p.distance+(from&&r.l!==from.l?.35:0)+(r===from?-.12:0);if(edge<=.2&&score<best){best=score;s=r;d=edge}}return {s,d}}
 export function laneOffset(t,w){return directions(t).length===2?Math.max(1.1,Math.min(w/4,3.4)):laneCount(t)>1?w/4:0}
 export function crossesExit(boundary,p,q){return boundary.crossings(p,q).filter(h=>{const dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy)||1,step=Math.min(1.5,len/4);return boundary.inside(h.x-dx/len*step,h.y-dy/len*step)!==boundary.inside(h.x+dx/len*step,h.y+dy/len*step)})}
+
+/** Resolve connected road transitions using the actual movement, not the nearest deck in XY. */
+export function pickRoadAlong(X,Y,from,candidates,oldX,oldY){
+ const base=pickRoad(X,Y,from,candidates);if(!from)return base;
+ const dx=X-oldX,dy=Y-oldY,travel=Math.hypot(dx,dy);if(travel<1e-6)return base;
+ const h=projection(X,Y,from),previous=projection(oldX,oldY,from);
+ const choices=[];
+ for(const r of candidates){if(r===from||!connected(r,from,X,Y))continue;
+ const q=projection(X,Y,r);if(q.distance-r.w/2>.2)continue;
+ let shared=null,far=null;
+ for(let i=0;i<2;i++)for(let j=0;j<2;j++){const p=i?r.q:r.p,k=j?from.q:from.p;if((r.nodes?.[i]!=null&&r.nodes[i]===from.nodes?.[j])||(r.l===from.l&&Math.hypot(p[0]-k[0],p[1]-k[1])<.35)){shared=p;far=i?r.p:r.q}}
+ if(!shared)continue;
+ const ux=far[0]-shared[0],uy=far[1]-shared[1],len=Math.hypot(ux,uy)||1,along=((X-shared[0])*ux+(Y-shared[1])*uy)/len,alignment=(dx*ux+dy*uy)/(len*travel);
+ if(alignment<.15||along<.05||Math.hypot(X-shared[0],Y-shared[1])>Math.max(r.w,from.w)/2+2+travel)continue;
+ if(r.l!==from.l){const past=h.t<.00001||h.t>.99999;if(!past&&base.s===from)continue}
+ choices.push({s:r,d:q.distance-r.w/2,score:q.distance-alignment*.5});
+ }
+ choices.sort((a,b)=>a.score-b.score);
+ return choices.length&&(base.s===null||base.s.l!==from.l||h.t<=.00001||h.t>=.99999)?choices[0]:base;
+}

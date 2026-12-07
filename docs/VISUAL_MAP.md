@@ -30,3 +30,6 @@ Aumento de volume padrão, ganho de 2,3x e compressor de dinâmica; timbre de mo
 
 ## 0.3.5 — identidade sonora e mixagem
 Sete perfis de síntese harmônica distintos: carros comuns, esportivos, SUVs/utilitários, motos, caminhões, ônibus e trens. Frequências de combustão, marchas virtuais, filtros e ruído mecânico por categoria; áudio ferroviário posicionado por railPosition. Canal exclusivo Meu veículo, orçamento de ganho do tráfego para evitar mascaramento, ambiente e clima independentes. Corrige teste de seguimento de ônibus tratando explicitamente o veículo como ônibus. Sons sintetizados, não amostras gravadas; validação auditiva no Android e CI pendentes.
+
+## 0.3.6 — transição de níveis
+Seleção de segmento conectado orientada pelo movimento nas extremidades, preserva cruzamentos sem conexão entre níveis. Colisões usam nível de destino na transição, ignorando outros níveis; bombas só bloqueiam superfície. Limites regionais preservados. Testes sintéticos de rampas e cruzamentos; validação no mapa real pendente.
