@@ -8,7 +8,7 @@ export function walkingPaths(segments,crossings,inside){const paths=[];for(const
 // Split sidewalks at mapped crossings, connect endpoints without cutting across road centre lines.
 export function buildWalkGraph(paths,inside,lights=[]){const nodes=[],edges=[],cells=new Map(),walk=paths.filter(p=>!p.cross),cross=paths.filter(p=>p.cross),cuts=new Map(walk.map(p=>[p,[0,1]])),links=[];
  const node=(p,l)=>{const n={id:nodes.length,p,l,edges:[]};nodes.push(n);return n};
- const edge=(a,b,mark=null,connector=false)=>{const len=distance(a.p,b.p);if(len<.01)return;const e={a,b,len,mark,connector};edges.push(e);a.edges.push(e);b.edges.push(e)};
+ const edge=(a,b,mark=null,connector=false)=>{const raw=distance(a.p,b.p);if(a===b||(!connector&&raw<.01))return;const len=Math.max(.01,raw);const e={a,b,len,mark,connector};edges.push(e);a.edges.push(e);b.edges.push(e)};
  const index=(p)=>{for(let x=Math.floor((Math.min(p.p[0],p.q[0])-4)/25);x<=Math.floor((Math.max(p.p[0],p.q[0])+4)/25);x++)for(let y=Math.floor((Math.min(p.p[1],p.q[1])-4)/25);y<=Math.floor((Math.max(p.p[1],p.q[1])+4)/25);y++){const k=x+','+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p)}};
  walk.forEach(index);
  for(const c of cross){const ends=[c.p,c.q].map(p=>{let best=null;for(const w of cells.get(Math.floor(p[0]/25)+','+Math.floor(p[1]/25))||[]){if(w.l!==c.l)continue;const h=projection(...p,w);if(h.distance<3&&(!best||h.distance<best.distance))best={...h,w}}return best});if(ends.every(Boolean)&&ends[0].w!==ends[1].w){for(const h of ends)cuts.get(h.w).push(h.t);links.push({c,ends})}}
