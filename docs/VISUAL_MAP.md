@@ -18,3 +18,6 @@ Ciclo de 24 minutos reais por dia virtual, inicia às 08h, pausa com mapa/config
 
 ## 0.3.1.1 — correção de postos
 Corrigida chave faltante no gerador de pátios (CI anterior falhou por SyntaxError). Pátio integralmente afastado das vias, acesso de 4 m separado, validação contra vias vizinhas e projeção real do segmento; pintura termina na borda da pista. Cobertura ampliada e marcador deslocado para dentro do pátio. Trilhos verificados por segmento. Teste de regressão de acesso estreito. Validação visual no mapa real ainda pendente.
+
+## Fase 7 — 0.3.2
+Clima automático com períodos de 95 s e modos fixos, chuva/neblina graduais, tempestade com clarões moderados, umidade do pavimento e reflexos aproximados de faróis. Sem alterar aderência, colisão ou GPS. Efeitos externos não desenhados no interior; mapa e HUD preservados. Testes de transição e umidade; CI e validação visual pendentes.
