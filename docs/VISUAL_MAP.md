@@ -24,3 +24,6 @@ Clima automático com períodos de 95 s e modos fixos, chuva/neblina graduais, t
 
 ## Fase 8 — 0.3.3
 Web Audio API com síntese original, sem arquivos externos: motor variável, até três fontes de trânsito espacial com atenuação/pan estéreo, som ambiente diurno/noturno, chuva, trovão, freio, colisão, passos, portas, serviços e pássaros. Buzina J e botão. Volume separado, ativação após gesto, silêncio com pausa/aba oculta, ambiente abafado no interior. Sons são aproximações sintetizadas, não gravações realistas; sem música de rádio. Testes de funções puras; CI e teste auditivo em Android pendentes.
+
+## 0.3.4 — áudio e colisões
+Aumento de volume padrão, ganho de 2,3x e compressor de dinâmica; timbre de motor com mais harmônicos para alto-falantes pequenos. Colisões veiculares com retângulos orientados (SAT) nas dimensões dos sprites, teste de movimento em subpassos, liberação de sobreposição ao afastar, bloqueio de tráfego e ônibus, distância frontal projetada e pedestres contra retângulos. Opção de mostrar hitboxes para diagnóstico. Margem de seguimento não é colisão. Sem alteração na colisão com limites de ruas/edifícios. CI e teste físico/auditivo pendentes.
