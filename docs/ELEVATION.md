@@ -1,0 +1,3 @@
+# Relevo real
+
+Executar Actions > Importar relevo real. Copernicus DEM GLO-30 é um modelo de superfície (DSM), não MDT de solo puro; resolução nominal 30 m. Fonte: https://copernicus-dem-30m.s3.amazonaws.com/readme.html . Atribuição: Copernicus DEM GLO-30, © DLR e Airbus Defence and Space 2014–2018, fornecido sob licença Copernicus DEM. Para MDT GeoSampa, converter dados LAZ de solo para GeoTIFF georreferenciado, verificar licença e executar o mesmo importador com --source 'GeoSampa MDT' --step 5. Não confundir altitude do solo com tabuleiro de ponte. A versão 0.0.9.2 lê a grade e apresenta altitude/inclinação; física e sombreamento ainda não implementados. Sem arquivo, jogo continua normalmente. A importação e CI precisam ser verificadas.

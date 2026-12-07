@@ -1,0 +1,28 @@
+name: Importar relevo real
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  elevation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install rasterio numpy pyproj
+      - name: Baixar Copernicus GLO-30
+        run: |
+          tile=Copernicus_DSM_COG_10_S24_00_W047_00_DEM
+          curl -fL --retry 2 --max-time 240 "https://copernicus-dem-30m.s3.amazonaws.com/$tile/$tile.tif" -o /tmp/elevation.tif
+      - run: python tools/import-elevation.py --raster /tmp/elevation.tif --source "Copernicus DEM GLO-30" --step 30
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/maps/elevation.json
+          if ! git diff --cached --quiet; then
+            git commit -m "data: relevo real de Guaianases Copernicus DEM"
+            git push
+          fi
