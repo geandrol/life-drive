@@ -27,3 +27,6 @@ Web Audio API com síntese original, sem arquivos externos: motor variável, at�
 
 ## 0.3.4 — áudio e colisões
 Aumento de volume padrão, ganho de 2,3x e compressor de dinâmica; timbre de motor com mais harmônicos para alto-falantes pequenos. Colisões veiculares com retângulos orientados (SAT) nas dimensões dos sprites, teste de movimento em subpassos, liberação de sobreposição ao afastar, bloqueio de tráfego e ônibus, distância frontal projetada e pedestres contra retângulos. Opção de mostrar hitboxes para diagnóstico. Margem de seguimento não é colisão. Sem alteração na colisão com limites de ruas/edifícios. CI e teste físico/auditivo pendentes.
+
+## 0.3.5 — identidade sonora e mixagem
+Sete perfis de síntese harmônica distintos: carros comuns, esportivos, SUVs/utilitários, motos, caminhões, ônibus e trens. Frequências de combustão, marchas virtuais, filtros e ruído mecânico por categoria; áudio ferroviário posicionado por railPosition. Canal exclusivo Meu veículo, orçamento de ganho do tráfego para evitar mascaramento, ambiente e clima independentes. Corrige teste de seguimento de ônibus tratando explicitamente o veículo como ônibus. Sons sintetizados, não amostras gravadas; validação auditiva no Android e CI pendentes.
