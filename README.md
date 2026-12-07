@@ -1,11 +1,11 @@
 # Life Drive
 
-Simulador de direção em mundo aberto, 3D com câmera aérea, no navegador. Primeira região: distrito administrativo completo de Guaianases, São Paulo.
+Simulador de direção 3D com câmera aérea no navegador. Primeira região planejada: distrito completo de Guaianases.
 
-## Escopo
+## Executar
 
-Escala métrica, ruas reais, construções 3D, trânsito, viadutos e expansão por distritos. As saídas para regiões não liberadas mostrarão o nome oficial e “Em breve”. O mapa completo e as divisas ainda precisam ser importados e validados. Não inventar vias ou limites.
+Node.js 22+, `npm install`, `npm run dev`. Build: `npm run build`.
 
-Stack planejada: Babylon.js, TypeScript e Vite.
+A fundação abre uma cena 3D de teste, sem mapa geográfico fictício. Importe um JSON Overpass com vias e construções para visualizar dados reais. A cobertura completa, terreno, trânsito, colisões e divisas oficiais ainda não estão implementados.
 
-Dados geográficos: © OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright). Limites oficiais: GeoSampa, sujeitos à validação da fonte e licença.
+Dados: © OpenStreetMap contributors, ODbL — https://www.openstreetmap.org/copyright
