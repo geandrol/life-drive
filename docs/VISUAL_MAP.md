@@ -12,3 +12,6 @@ Vegetação procedural variada: árvores frondosas, palmeiras, floridas, arbusto
 
 ## Fase 5 — 0.3.0
 Luz solar fixa com azimute e elevação compartilhados, sombras proporcionais à altura estimada/OSM dos imóveis, camada Canvas reutilizada com máscara de telhados e bases, sombras direcionais em veículos, jogador, postes e vegetação detalhada. Leve gradiente ambiente; opção desligável; interior mantém iluminação anterior. Sem alteração física, sem ciclo horário ainda, sem sombras 3D exatas nem iluminação noturna. CI e teste visual pendentes.
+
+## Fase 6 — 0.3.1
+Ciclo de 24 minutos reais por dia virtual, inicia às 08h, pausa com mapa/configurações e possui modos fixos dia, fim de tarde e noite. Relógio, luz solar direcional variável, transições e iluminação cenográfica de postes, veículos, fachadas e postos. Postos redesenhados em sprites vetoriais originais, paletas inspiradas em marcas e logo somente quando aprovado, ilha de bombas, cobertura parcial, vagas de 5,3 m ou 5,6 m. Validação geométrica de lote inteiro contra todas as vias de superfície próximas; acesso separado do pátio. Se não houver espaço livre, não cria vaga fictícia sobre pista. HUD busca postos utilizáveis. Sem garantia de reprodução exata do imóvel real; não há importação de fotografias. CI e teste visual pendentes.
