@@ -9,3 +9,6 @@ Postes, luminárias, lixeiras, bancos, placas decorativas e vasos, com geração
 
 ## Fase 4 — 0.2.9
 Vegetação procedural variada: árvores frondosas, palmeiras, floridas, arbustos e flores. Sombras leves e movimento suave de copa, compatível com inclinação de 15°. Distribuição estável em polígonos verdes OSM (inclui jardins, bosques e áreas de recreação), recorte por área visível e cache limitado de validação. Evita ruas, construções, trilhos, áreas de serviço, entradas e mobiliário urbano. Opção para voltar à vegetação simples. Espécies e posições decorativas, não inventário botânico real; sem colisões novas. CI e verificação visual pendentes.
+
+## Fase 5 — 0.3.0
+Luz solar fixa com azimute e elevação compartilhados, sombras proporcionais à altura estimada/OSM dos imóveis, camada Canvas reutilizada com máscara de telhados e bases, sombras direcionais em veículos, jogador, postes e vegetação detalhada. Leve gradiente ambiente; opção desligável; interior mantém iluminação anterior. Sem alteração física, sem ciclo horário ainda, sem sombras 3D exatas nem iluminação noturna. CI e teste visual pendentes.
