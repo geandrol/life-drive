@@ -3,3 +3,6 @@ Construções com paletas determinísticas por ID OSM, classificação residenci
 
 ## Fase 2 — 0.2.7
 Ruas com variação determinística de tons de asfalto, superfícies de terra, concreto e pavimento quando indicadas no OSM; calçadas com blocos, guias e sarjetas. Remendos, rachaduras, tampas e ralos decorativos esparsos em posições estáveis. Vagas pintadas apenas quando tags indicam estacionamento lateral; detalhes evitam cruzamentos e áreas de serviço. Faixas centrais e travessias melhoradas. Detalhes em zoom próximo, cache de geração e opção desligável. Não foram adicionadas lombadas fictícias ou novas regras físicas. Superfícies e calçadas não alteram largura navegável, rede GPS ou colisões. CI e teste visual pendentes.
+
+## Fase 3 — 0.2.8
+Postes, luminárias, lixeiras, bancos, placas decorativas e vasos, com geração determinística em vias de superfície e abrigos candidatos junto a pontos GTFS ajustados. Verificação de distância de vias, construções, trilhos, travessias, entradas, paradas e áreas de serviço; espaçamento entre objetos. Geração no carregamento, render apenas em zoom próximo e área visível, opção desligável. Objetos são cenográficos, sem colisão física nem iluminação noturna nesta fase; posição e aparência não são inventário real. CI e teste visual pendentes.
