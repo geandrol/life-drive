@@ -72,7 +72,7 @@ for t in selected:
     r=routes[t['route_id']];ids=[i for _,i in sorted(seq[t['trip_id']])]
     used.update(ids)
     for i,p in enumerate(cache[t['shape_id']]):
-        out.append({'id':t['trip_id']+':'+str(i),'line':r.get('route_short_name') or t['route_id'],'destination':t.get('trip_headsign') or r.get('route_long_name',''),'direction':t.get('direction_id',''),'p':[[round(x,7),round(y,7)] for x,y in p],'stops':ids})
+        out.append({'id':t['trip_id']+':'+str(i),'line':r.get('route_short_name') or t['route_id'],'destination':t.get('trip_headsign') or r.get('route_long_name',''),'direction':t.get('direction_id',''),'routeColor':r.get('route_color',''),'agencyId':r.get('agency_id',''),'p':[[round(x,7),round(y,7)] for x,y in p],'stops':ids})
 if not out or not used:raise ValueError('No bus routes or stops within district')
 data={'source':'SPTrans GTFS','producer':'https://www.sptrans.com.br/desenvolvedores','importedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sha256':hashlib.file_digest(src.open('rb'),'sha256').hexdigest(),'routes':out,'stops':[stops[i] for i in sorted(used)]}
 Path('public/maps/sptrans.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
