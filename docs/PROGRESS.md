@@ -1,2 +1,2 @@
-# 0.1.2.3
-Pontos GTFS ajustados à calçada estimada na direção do serviço quando há via compatível e posição livre, deslocamento máximo 18 m, coordenadas originais preservadas em memória. Paradas e passageiros usam a posição ajustada. Marcadores de estabelecimentos no mapa, filtro por categoria, nomes em zoom alto e redução de sobreposição. Posições sem correspondência segura permanecem originais. CI e validação visual pendentes.
+# 0.1.2.4
+Marcadores do mapa interativo com emojis por categoria, transporte, jogador e carro; filtros com emojis, tamanho constante na tela, nomes em zoom alto, redução de sobreposição e bordas coloridas. Renderização depende das fontes emoji do navegador/sistema. Versão anterior validada, nova CI e deploy pendentes.
