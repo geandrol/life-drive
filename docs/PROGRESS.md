@@ -1,2 +1,2 @@
-# 0.1.2.5
-Farmácias em 2D ortogonal, inspiradas na referência visual: balcão de medicamentos, caixa, corredores, gôndolas, higiene, espera, promoções, estoque e atendimento/refrigerados quando há espaço. Quatro paletas estáveis por estabelecimento, layout orientado pela fachada e adaptado ao polígono. Móveis mantêm colisão e entrada livre. Não usa imagem estática nem plantas internas reais. CI e navegador pendentes.
+# 0.1.2.6
+Farmácias: mobiliário orientado pela fachada, colisões em coordenadas locais rotacionadas, prioridade a balcão e caixa com tentativas de encaixe, corredores e setores conforme espaço. Quatro estilos anteriores preservados. Plantas ilustrativas. Validação visual pendente.
