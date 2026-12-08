@@ -48,3 +48,6 @@ Ponto de parada separado da posição gráfica do semáforo. Associação de fai
 
 ## 0.3.6.5
 Ônibus: rejeita correspondência GTFS com via de mão única em sentido proibido; corrige deslocamento lateral na normal da via e limita centro do ônibus à faixa direita em mão dupla. Sem faixa associada, linha de parada 1,5 m antes da posição gráfica longitudinal do semáforo, considerando para-choque. Testes de regressão; validação no trecho real pendente.
+
+## 0.3.7.1 — níveis e oclusão
+Mantém nível GTFS anterior em cruzamentos ambíguos e exige nó compartilhado próximo para transição entre níveis. Oculta indicadores, rótulos e faróis de veículos inferiores quando sob pista elevada. Renderização por níveis preservada; sem alteração na importação Lajeado em execução. Testes sintéticos; confirmação no cruzamento real pendente.
