@@ -29,7 +29,7 @@ def ring(members):
         else:raise ValueError('Disconnected boundary')
     assert out[0]==out[-1]
     return out
-poly=Polygon(ring(laj['members']))
+poly=Polygon(ring(laj['members'])).union(Polygon(ring(gua['members'])))
 assert poly.is_valid and poly.area>0
 outer=[m for m in gua['members'] if m['role']=='outer']
 shared={m['ref'] for m in outer}&set(b.members)
@@ -40,11 +40,21 @@ class Map(osmium.SimpleHandler):
     def __init__(self):super().__init__();self.items={}
     def node(self,n):
         t=dict(n.tags)
-        if not n.location.valid() or not (t.get('highway') in ('crossing','traffic_signals') or any(k in t for k in ('amenity','shop','railway','public_transport'))):return
+        if not n.location.valid() or not (t.get('highway') in ('crossing','traffic_signals') or any(k in t for k in ('amenity','shop','railway','public_transport','healthcare','craft','office','tourism','leisure'))):return
         if poly.covers(Point(n.lon,n.lat)):self.items[('node',n.id)]={'type':'node','id':n.id,'lat':n.lat,'lon':n.lon,'tags':t}
+    def area(self,a):
+        if a.from_way():return
+        t=dict(a.tags)
+        if not any(k in t for k in ('amenity','shop','healthcare','craft','office','tourism','leisure','public_transport')):return
+        try:
+            from shapely import wkb
+            geom=wkb.loads(osmium.geom.WKBFactory().create_multipolygon(a),hex=True)
+            p=geom.representative_point()
+            if poly.covers(p):self.items[('relation',a.orig_id())]={'type':'relation','id':a.orig_id(),'center':{'lon':p.x,'lat':p.y},'tags':t}
+        except (RuntimeError,ValueError):pass
     def way(self,w):
         t=dict(w.tags)
-        if not any(k in t for k in ('highway','building','railway','leisure','landuse','natural','waterway','amenity','shop','public_transport')):return
+        if not any(k in t for k in ('highway','building','railway','leisure','landuse','natural','waterway','amenity','shop','public_transport','healthcare','craft','office','tourism')):return
         if len(w.nodes)<2 or not all(n.location.valid() for n in w.nodes):return
         coords=[(n.lon,n.lat) for n in w.nodes]
         if not poly.intersects(LineString(coords)):return
@@ -61,4 +71,4 @@ data={**existing,'elements':list(items.values()),'coverage':coverage}
 boundary={**old,'elements':[merged],'districts':[gua,laj],'coverage':coverage}
 for name,obj in [('guaianases.json',data),('boundary-osm.json',boundary)]:
     (root/name).write_text(json.dumps(obj,ensure_ascii=False,separators=(',',':')))
-print('Lajeado:',roads,'ways,',buildings,'buildings;',len(items),'total elements')
+print('Cobertura combinada:',roads,'ways,',buildings,'buildings;',len(items),'total elements')
