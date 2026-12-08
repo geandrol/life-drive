@@ -13,7 +13,7 @@ export function crossesExit(boundary,p,q){return boundary.crossings(p,q).filter(
 export function pickRoadAlong(X,Y,from,candidates,oldX,oldY){
  const base=pickRoad(X,Y,from,candidates);if(!from)return base;
  const dx=X-oldX,dy=Y-oldY,travel=Math.hypot(dx,dy);if(travel<1e-6)return base;
- if(!base.s){const alternative=connectedJunctionRoad(X,Y,from,candidates,oldX,oldY);if(alternative.s)return alternative;}
+ if(!base.s){const alternative=connectedJunctionRoad(X,Y,from,candidates,oldX,oldY);if(alternative.s)return alternative;const surface=continuousSurfaceRoad(X,Y,from,candidates,oldX,oldY);if(surface.s)return surface;}
  const h=projection(X,Y,from),previous=projection(oldX,oldY,from);
  const choices=[];
  for(const r of candidates){if(r===from||!connected(r,from,X,Y))continue;
@@ -62,4 +62,18 @@ export function connectedJunctionRoad(X,Y,from,candidates,oldX,oldY){
  if(edge<=.2&&hit.distance<score){score=hit.distance;best={s:b,d:edge}}
  }}
  return best||{s:null,d:Infinity};
+}
+
+// Player movement follows the union of actual painted road surfaces, not only OSM graph edges.
+// No changes to directed AI/GPS topology. Different levels still require explicit connections.
+export function continuousSurfaceRoad(X,Y,from,candidates,oldX,oldY){
+ const none={s:null,d:Infinity};if(!from||!Number.isFinite(oldX)||!Number.isFinite(oldY))return none;
+ const roads=[...new Set([from,...candidates])].filter(r=>r.l===from.l);
+ const edge=(r,x,y)=>projection(x,y,r).distance-r.w/2;
+ if(edge(from,oldX,oldY)>.2)return none;
+ let best=null;for(const r of roads){const d=edge(r,X,Y);if(d<=.15&&(!best||d<best.d))best={s:r,d}}
+ if(!best)return none;
+ const distance=Math.hypot(X-oldX,Y-oldY),steps=Math.max(1,Math.ceil(distance/.15));
+ for(let i=0;i<=steps;i++){const f=i/steps,x=oldX+(X-oldX)*f,y=oldY+(Y-oldY)*f;if(!roads.some(r=>edge(r,x,y)<=.015))return none}
+ return best;
 }
