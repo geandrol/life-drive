@@ -157,3 +157,5 @@ function z(d){zoom=Math.max(.65,Math.min(24,zoom*d));$('zoom-value').textContent
 function showMenu(){menuOpen=true;clearInputs();setSettings(false);$('main-menu').hidden=false;$('loading-screen').hidden=true;$('hud').hidden=true;$('top-tools').hidden=true;syncControls();$('play').textContent=loadComplete?'Continuar':'Jogar'}
 async function startGame(force=false){if(loading)return;menuOpen=true;setSettings(false);$('main-menu').hidden=true;$('loading-screen').hidden=false;$('loading-back').hidden=true;syncControls();if(force||!loadComplete){const ok=await load();if(!ok){$('loading-back').hidden=false;return}}$('loading-screen').hidden=true;menuOpen=false;$('hud').hidden=false;$('top-tools').hidden=false;last=performance.now();syncControls()}
 $('play').onclick=()=>startGame();$('menu-options').onclick=()=>setSettings(true);$('return-menu').onclick=showMenu;$('loading-back').onclick=showMenu;showMenu();requestAnimationFrame(frame);void loadLogos();
+
+window.addEventListener('keydown',e=>{if(e.code==='Enter'&&!e.repeat&&menuOpen&&!loading&&!settingsOpen&&!$('main-menu').hidden){e.preventDefault();$('play').click()}});
