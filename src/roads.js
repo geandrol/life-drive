@@ -13,6 +13,7 @@ export function crossesExit(boundary,p,q){return boundary.crossings(p,q).filter(
 export function pickRoadAlong(X,Y,from,candidates,oldX,oldY){
  const base=pickRoad(X,Y,from,candidates);if(!from)return base;
  const dx=X-oldX,dy=Y-oldY,travel=Math.hypot(dx,dy);if(travel<1e-6)return base;
+ if(!base.s){const alternative=connectedJunctionRoad(X,Y,from,candidates,oldX,oldY);if(alternative.s)return alternative;}
  const h=projection(X,Y,from),previous=projection(oldX,oldY,from);
  const choices=[];
  for(const r of candidates){if(r===from||!connected(r,from,X,Y))continue;
@@ -46,3 +47,19 @@ export function roadJoinPatches(segments){const nodes=new Map(),out=[];for(const
 
 /** Detect a higher road deck covering a point; never infer physical connections from overlap. */
 export function coveredByDeck(x,y,level,segments){return segments.some(r=>r.l>level&&projection(x,y,r).distance<=r.w/2)}
+
+// Short segments at a junction can be crossed within a single movement step.
+// Follow only shared endpoints, never an unrelated crossing or a parallel road.
+export function connectedJunctionRoad(X,Y,from,candidates,oldX,oldY){
+ if(!from)return {s:null,d:Infinity};
+ const travel=Math.hypot(X-oldX,Y-oldY),seen=new Set([from]),queue=[from];let best=null,score=Infinity;
+ for(let i=0;i<queue.length;i++){const a=queue[i];for(const b of candidates){if(seen.has(b)||a.l!==b.l)continue;
+ let join=null;for(let k=0;k<2;k++)for(let j=0;j<2;j++){const p=k?a.q:a.p,q=j?b.q:b.p;if((a.nodes?.[k]!=null&&a.nodes[k]===b.nodes?.[j])||Math.hypot(p[0]-q[0],p[1]-q[1])<.35){if(Math.hypot(X-p[0],Y-p[1])<=Math.max(a.w,b.w)/2+2+travel)join=p}}
+ if(!join)continue;
+ const hit=projection(X,Y,b),edge=hit.distance-b.w/2;
+ if(edge>.2+travel)continue;
+ seen.add(b);queue.push(b);
+ if(edge<=.2&&hit.distance<score){score=hit.distance;best={s:b,d:edge}}
+ }}
+ return best||{s:null,d:Infinity};
+}
