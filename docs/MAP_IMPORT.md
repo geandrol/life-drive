@@ -4,3 +4,6 @@ Execute `node tools/import-guaianases.mjs` ou Actions > Importar mapa Guaianases
 
 ## Expansão 0.3.7 — Lajeado
 O importador busca o distrito administrativo Lajeado (nível 9) no OSM, exige a divisa comum 228284873, remove a fronteira interna e valida a geometria fechada. Une elementos por tipo/ID mantendo os dados existentes de Guaianases. Publicação somente após importação e validação de ambos os conjuntos; se falhar, mapa anterior fica intacto. O workflow é disparado pela alteração do importador e tenta atualizar o relevo e GTFS para o polígono combinado; falhas auxiliares não bloqueiam o mapa, mas podem deixar relevo/transporte incompletos em Lajeado. A versão do código não comprova que os dados foram importados; conferir workflow e cobertura antes de declarar expansão disponível. Limites externos permanecem fechados. Dados OSM ODbL.
+
+### Recuperação da importação
+Execução 47906009722 confirmou relações 3049443 e 3049504, mas falhou na consulta grande por HTTP 502 e respostas XML. Reutiliza limite local, consulta Lajeado por ID, separa categorias e construções por setores de até 0,012 grau, com tentativas progressivas e pausa entre consultas. Nenhum dado incompleto é publicado. Disponibilidade externa ainda necessária.
