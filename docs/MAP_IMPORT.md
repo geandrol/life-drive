@@ -7,3 +7,6 @@ O importador busca o distrito administrativo Lajeado (nível 9) no OSM, exige a 
 
 ### Recuperação da importação
 Execução 47906009722 confirmou relações 3049443 e 3049504, mas falhou na consulta grande por HTTP 502 e respostas XML. Reutiliza limite local, consulta Lajeado por ID, separa categorias e construções por setores de até 0,012 grau, com tentativas progressivas e pausa entre consultas. Nenhum dado incompleto é publicado. Disponibilidade externa ainda necessária.
+
+### Terceira tentativa: arquivo regional
+Após falhas repetidas do Overpass na execução 48070633189, o workflow usa o extrato Sudeste da Geofabrik (OSM PBF), recorta localmente com osmium-tool e converte com pyosmium/Shapely preservando IDs e tags. Valida divisa, polígonos e contagem mínima de vias/edificações antes da publicação. Relações de POI não são importadas nesta etapa; nós e vias são preservados. O download regional é temporário, não entra no repositório. O importador Overpass permanece disponível manualmente via npm map:import.

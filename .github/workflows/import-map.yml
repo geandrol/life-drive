@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'tools/import-guaianases.mjs'
+      - 'tools/import-lajeado-pbf.py'
       - '.github/workflows/import-map.yml'
 permissions:
   contents: write
@@ -20,10 +21,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node tools/import-guaianases.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Importar mapa a partir do arquivo OSM regional
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y osmium-tool
+          pip install osmium shapely
+          curl -fL --retry 3 --max-time 1200 'https://download.geofabrik.de/south-america/brazil/sudeste-latest.osm.pbf' -o /tmp/sudeste.osm.pbf
+          osmium extract --bbox=-46.48,-23.60,-46.35,-23.47 --strategy=smart /tmp/sudeste.osm.pbf -o /tmp/local.osm.pbf
+          python tools/import-lajeado-pbf.py /tmp/local.osm.pbf
+          node --input-type=module -e "import {makeBoundary} from './src/boundary.js'; import fs from 'node:fs'; makeBoundary(JSON.parse(fs.readFileSync('public/maps/boundary-osm.json')),p=>[p.lon*100000,p.lat*100000])"
       - name: Atualizar relevo
         continue-on-error: true
         run: |
