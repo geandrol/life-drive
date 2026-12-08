@@ -3,3 +3,6 @@ Mapa geral desenha todos os contornos de cada nível antes do asfalto, evitando 
 
 ## 0.4.1.1
 Fallback de circulação manual sobre união contínua de asfalto no mesmo nível, mesmo sem nó OSM compartilhado. Amostra deslocamento a cada 15 cm, rejeita lacunas/canteiros e mudanças de nível. Não altera sentidos ou grafo do trânsito/GPS. Testes sintéticos; reprodução na Salvador Gianetti pendente.
+
+## 0.4.1.2
+Transição antecipada do nível físico do jogador ao entrar na extremidade arredondada de viaduto conectado, exigindo nó OSM comum, alinhamento e direção de movimento. Mantém nível durante aproximação ao centro da pista elevada. Descida no nó conectado. Cruzamentos independentes preservados. Validação visual no trecho real pendente.

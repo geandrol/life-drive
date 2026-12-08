@@ -13,6 +13,8 @@ export function crossesExit(boundary,p,q){return boundary.crossings(p,q).filter(
 export function pickRoadAlong(X,Y,from,candidates,oldX,oldY){
  const base=pickRoad(X,Y,from,candidates);if(!from)return base;
  const dx=X-oldX,dy=Y-oldY,travel=Math.hypot(dx,dy);if(travel<1e-6)return base;
+ if(from.l>0){const h=projection(X,Y,from),old=projection(oldX,oldY,from);if(h.distance<=from.w/2&&h.distance<old.distance&&((h.t===0&&old.t===0)||(h.t===1&&old.t===1)))return {s:from,d:h.distance-from.w/2};}
+ const ramp=rampTransition(X,Y,from,candidates,oldX,oldY);if(ramp)return ramp;
  if(!base.s){const alternative=connectedJunctionRoad(X,Y,from,candidates,oldX,oldY);if(alternative.s)return alternative;const surface=continuousSurfaceRoad(X,Y,from,candidates,oldX,oldY);if(surface.s)return surface;}
  const h=projection(X,Y,from),previous=projection(oldX,oldY,from);
  const choices=[];
@@ -76,4 +78,25 @@ export function continuousSurfaceRoad(X,Y,from,candidates,oldX,oldY){
  const distance=Math.hypot(X-oldX,Y-oldY),steps=Math.max(1,Math.ceil(distance/.15));
  for(let i=0;i<=steps;i++){const f=i/steps,x=oldX+(X-oldX)*f,y=oldY+(Y-oldY)*f;if(!roads.some(r=>edge(r,x,y)<=.015))return none}
  return best;
+}
+
+ // The round painted end of an elevated road overlaps the ramp. Switch the physical
+ // level as soon as the centre enters that cap while travelling towards a shared node.
+export function rampTransition(X,Y,from,candidates,oldX,oldY){
+ const dx=X-oldX,dy=Y-oldY,travel=Math.hypot(dx,dy);if(!from||travel<1e-6)return null;
+ let best=null,score=Infinity;
+ for(const r of candidates){if(r.l===from.l)continue;
+ for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+ if(from.nodes?.[i]==null||from.nodes[i]!==r.nodes?.[j])continue;
+ const joint=i?from.q:from.p,origin=i?from.p:from.q,end=j?r.p:r.q;
+ const u=[joint[0]-origin[0],joint[1]-origin[1]],v=[end[0]-joint[0],end[1]-joint[1]],ul=Math.hypot(...u),vl=Math.hypot(...v);
+ if(ul<.1||vl<.1||(u[0]*v[0]+u[1]*v[1])/(ul*vl)<.65)continue;
+ if((dx*v[0]+dy*v[1])/(travel*vl)<.35)continue;
+ const along=((X-joint[0])*v[0]+(Y-joint[1])*v[1])/vl;
+ const hit=projection(X,Y,r),edge=hit.distance-r.w/2;
+ // Enter the upper cap early; leave the upper deck only past its painted cap.
+ const threshold=r.l>from.l?-Math.min(r.w/2,ul*.8):0;
+ if(along<threshold||along>Math.max(r.w,from.w)+travel||edge>.15)continue;
+ if(hit.distance<score){score=hit.distance;best={s:r,d:edge}}
+ }}return best;
 }
