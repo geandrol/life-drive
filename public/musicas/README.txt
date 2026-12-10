@@ -1,1 +1,1 @@
-Crie uma pasta por estação (Rap, Rock, Samba etc.) e adicione músicas autorizadas. Recomendado .opus a 64 kbps, ou .ogg/.mp3. Catálogo gerado automaticamente no build. Cada estação embaralha suas faixas sem repetição imediata.
+Crie uma pasta por estação com músicas autorizadas. Dentro de cada estação crie vinhetas/ e coloque os áudios de identificação. Recomendado .opus a 64 kbps, ou .ogg/.mp3. Catálogo automático. Uma vinheta aleatória entre cada par de músicas, sem repetição imediata. Estações sem vinhetas continuam funcionando normalmente.
