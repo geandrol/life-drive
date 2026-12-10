@@ -1,0 +1,1 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {shuffledTracks} from '../src/vehicle-radio.js';test('shuffle plays every track before repeating',()=>{const a=shuffledTracks(10,0,()=>.4);assert.equal(new Set(a).size,10);assert.notEqual(a[0],0);assert.deepEqual(shuffledTracks(1,0),[0])});

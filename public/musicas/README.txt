@@ -1,0 +1,1 @@
+Crie uma pasta por estação (Rap, Rock, Samba etc.) e adicione músicas autorizadas. Recomendado .opus a 64 kbps, ou .ogg/.mp3. Catálogo gerado automaticamente no build. Cada estação embaralha suas faixas sem repetição imediata.
