@@ -1,0 +1,7 @@
+Engine recordings — CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+car.ogg: AndrewAlexander, Honda CRV idle, https://freesound.org/s/369053/
+bus.ogg: qubodup, Bus Motor/Engine Sound Loop, https://freesound.org/s/54909/
+truck.ogg: KVV_Audio, diesel generator (diesel proxy), https://freesound.org/s/748274/
+First three prepared as loops by JustGoscha/omg-audio (demo/assets/motor{0,1,2}48.ogg).
+moto.wav: lmbubec, Motorbike Idling, https://freesound.org/s/119455/; excerpt from ESC-50 audio/3-119455-A-44.wav, individual original CC0 recording per ESC-50 LICENSE.
+All samples dynamically pitch-shifted, seam-smoothed, and spatialized. Sport/SUV reuse car recording with different pitch; train remains synthesized.
