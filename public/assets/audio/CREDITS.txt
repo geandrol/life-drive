@@ -5,3 +5,6 @@ truck.ogg: KVV_Audio, diesel generator (diesel proxy), https://freesound.org/s/7
 First three prepared as loops by JustGoscha/omg-audio (demo/assets/motor{0,1,2}48.ogg).
 moto.wav: lmbubec, Motorbike Idling, https://freesound.org/s/119455/; excerpt from ESC-50 audio/3-119455-A-44.wav, individual original CC0 recording per ESC-50 LICENSE.
 All samples dynamically pitch-shifted, seam-smoothed, and spatialized. Sport/SUV reuse car recording with different pitch; train remains synthesized.
+
+Car RPM layers (car-low/mid/high.wav): OpenGameArt racing car engine sound loops, CC0, https://opengameart.org/content/racing-car-engine-sound-loops ; copied from yashimosh/border-run credited engine assets.
+Truck replacement diesel-van.ogg: soundjoao, Motor Loop.wav, diesel van recording CC0, https://freesound.org/s/325808/ ; loop prepared by JustGoscha/omg-audio. Diesel van is a proxy for truck, not a heavy truck recording.
