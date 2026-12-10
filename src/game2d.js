@@ -157,7 +157,7 @@ function z(d){zoom=Math.max(.65,Math.min(24,zoom*d));$('zoom-value').textContent
 const slidePaths=Array.from({length:5},(_,i)=>'/assets/loading/loading-'+(i+1)+'.webp');
 const slideImages=slidePaths.map(url=>{const img=new Image();img.src=url;return img});
 function stopLoadingSlides(){const art=$('loading-art');art.classList.remove('playing');art.replaceChildren()}
-function startLoadingSlides(){stopLoadingSlides();const art=$('loading-art'),offset=Math.floor(Math.random()*slideImages.length);for(let i=0;i<slideImages.length;i++){const img=slideImages[(offset+i)%slideImages.length];img.alt='';img.style.animationDelay=(i*3-15)+'s';art.append(img)}art.classList.add('playing')}
+function startLoadingSlides(){stopLoadingSlides();const art=$('loading-art'),offset=Math.floor(Math.random()*slideImages.length);for(let i=0;i<slideImages.length;i++){const img=slideImages[(offset+i)%slideImages.length];img.alt='';img.style.animationDelay=(i*5-25)+'s';art.append(img)}art.classList.add('playing')}
 async function yieldLoading(label){if(label)$('loading-text').textContent=label;await new Promise(resolve=>setTimeout(resolve,0));}
 async function loadingStage(n,label){$('loading-progress').value=n;$('loading-text').textContent=label;$('loading-percent').textContent=n+'%';await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}
 function showMenu(){stopLoadingSlides();menuOpen=true;clearInputs();setSettings(false);$('main-menu').hidden=false;$('loading-screen').hidden=true;$('hud').hidden=true;$('top-tools').hidden=true;syncControls();$('play').textContent=loadComplete?'Continuar':'Jogar'}
