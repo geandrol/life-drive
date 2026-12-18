@@ -1,7 +1,7 @@
 // @ts-check
 import { pointIndex, nearby } from './spatial-index.js';
 import { grade, walkingSpeed } from './terrain.js';
-import { phase, approachGroup } from './signals.js';
+import { phase, approachGroup, PED_GREEN } from './signals.js';
 import { projection } from './roads.js';
 import { WALK_OFFSET } from './road-art.js';
 const colors = [
@@ -252,6 +252,7 @@ export function canCross(mark, time) {
   const l = mark.light,
     g = approachGroup(mark.angle, l.axis); // conservative: start only when both vehicle phases red or parallel traffic green with enough crossing time
   const t = (((time + l.offset) % 46) + 46) % 46;
+  if (l.ped) return t >= PED_GREEN + 4 && t < 44; // semáforo de pedestre: carros no vermelho
   return g === 0 ? t >= 24 && t < 32 : t >= 1 && t < 9;
 }
 export function makePeople() {

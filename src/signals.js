@@ -1,7 +1,11 @@
 // @ts-check
 import { directions, projection } from './roads.js';
+// Ciclo de 46 s. Grupos 0 e 1: eixos de um cruzamento. Grupo 2: semáforo de pedestre no meio
+// da quadra (verde longo para os carros, vermelho curto para a travessia).
+export const PED_GREEN = 30;
 export function phase(group, time, offset = 0) {
   const t = (((time + offset) % 46) + 46) % 46;
+  if (group === 2) return t < PED_GREEN ? 'green' : t < PED_GREEN + 3 ? 'yellow' : 'red';
   return group === 0
     ? t < 18
       ? 'green'
@@ -69,6 +73,57 @@ export function collectSignals(data, segments, project, inside) {
       return;
     crossings.push({ p, l: s.l, w: s.w, angle });
   };
+  // Semáforo num nó do OSM: cabeças em cada aproximação que chega ao nó.
+  const addLight = (e, p, connected, ped) => {
+    const t = e.tags || {};
+    const incoming = connected.filter(({ s, i }) =>
+      directions(s.t || {}).includes(i === 1 ? 1 : -1),
+    );
+    if (!incoming.length) return;
+    const first = incoming[0],
+      axis = Math.atan2(first.s.q[1] - first.s.p[1], first.s.q[0] - first.s.p[0]);
+    const light = { id: e.id, p, l: first.s.l, axis, offset: Number(e.id) % 46, ped };
+    lights.set(e.id, light);
+    for (const { s, i } of incoming) {
+      if (
+        (t['traffic_signals:direction'] === 'forward' && i !== 1) ||
+        (t['traffic_signals:direction'] === 'backward' && i !== 0)
+      )
+        continue;
+      const other = i ? s.p : s.q,
+        angle = Math.atan2(s.q[1] - s.p[1], s.q[0] - s.p[0]) + (i ? 0 : Math.PI),
+        len = Math.hypot(p[0] - other[0], p[1] - other[1]),
+        back = Math.min(4, Math.max(0.4, len * 0.75));
+      const stop = [p[0] - Math.cos(angle) * back, p[1] - Math.sin(angle) * back];
+      const head = {
+        ...light,
+        light,
+        p: stop,
+        signalPoint: p,
+        l: s.l,
+        w: s.w,
+        angle,
+        group: ped ? 2 : approachGroup(angle, axis),
+        back,
+      };
+      heads.push(head);
+      stopByArc.set(s.nodes[1 - i] + ':' + e.id, head);
+    }
+  };
+  const attach = (e, p) => {
+    const t = e.tags || {};
+    let connected = byNode.get(e.id) || [];
+    if (!connected.length) {
+      const hit = nearest(p, Number(t.layer) || 0);
+      if (!hit || hit.distance > 3) return [];
+      connected = [
+        { s: hit.s, i: 0 },
+        { s: hit.s, i: 1 },
+      ];
+    }
+    return connected;
+  };
+  const pedSignals = [];
   for (const e of data.elements) {
     const t = e.tags || {};
     if (
@@ -78,54 +133,22 @@ export function collectSignals(data, segments, project, inside) {
       (t.highway === 'traffic_signals' || t.highway === 'crossing')
     ) {
       const p = project(e);
-      if (!inside(...p)) continue;
+      const onRoad = byNode.has(e.id);
+      // Semáforos em ruas da divisa ficam poucos metros fora do distrito: valem se o nó é da rua.
+      if (!inside(...p) && !(onRoad && t.highway === 'traffic_signals')) continue;
       let connected = byNode.get(e.id) || [];
       if (t.highway === 'traffic_signals') {
-        if (!connected.length) {
-          const hit = nearest(p, Number(t.layer) || 0);
-          if (!hit || hit.distance > 3) continue;
-          const s = hit.s;
-          connected = [
-            { s, i: 0 },
-            { s, i: 1 },
-          ];
-        }
-        const incoming = connected.filter(({ s, i }) =>
-          directions(s.t || {}).includes(i === 1 ? 1 : -1),
-        );
-        if (!incoming.length) continue;
-        const first = incoming[0],
-          axis = Math.atan2(first.s.q[1] - first.s.p[1], first.s.q[0] - first.s.p[0]);
-        const light = { p, l: first.s.l, axis, offset: Number(e.id) % 46 };
-        lights.set(e.id, light);
-        for (const { s, i } of incoming) {
-          if (
-            (t['traffic_signals:direction'] === 'forward' && i !== 1) ||
-            (t['traffic_signals:direction'] === 'backward' && i !== 0)
-          )
-            continue;
-          const other = i ? s.p : s.q,
-            angle = Math.atan2(s.q[1] - s.p[1], s.q[0] - s.p[0]) + (i ? 0 : Math.PI),
-            len = Math.hypot(p[0] - other[0], p[1] - other[1]),
-            back = Math.min(4, Math.max(0.4, len * 0.75));
-          const stop = [p[0] - Math.cos(angle) * back, p[1] - Math.sin(angle) * back];
-          const head = {
-            ...light,
-            p: stop,
-            signalPoint: p,
-            l: s.l,
-            w: s.w,
-            angle,
-            group: approachGroup(angle, axis),
-            back,
-          };
-          heads.push(head);
-          stopByArc.set(s.nodes[1 - i] + ':' + e.id, head);
+        addLight(e, p, attach(e, p), false);
+        if (t.crossing === 'traffic_signals' || t['crossing:signals'] === 'yes') {
+          const hit = connected[0]?.s;
+          if (hit) addCross(p, hit, Math.atan2(hit.q[1] - hit.p[1], hit.q[0] - hit.p[0]));
         }
       } else if (!['unmarked', 'no'].includes(t.crossing) && t['crossing:markings'] !== 'no') {
         const s = connected.find((o) => o.s.l === (Number(t.layer) || 0))?.s || connected[0]?.s;
         const hit = s ? { s, ...projection(...p, s) } : nearest(p, Number(t.layer) || 0);
         if (hit) addCross(hit.p, hit.s, hit.angle);
+        if (t.crossing === 'traffic_signals' || t['crossing:signals'] === 'yes')
+          pedSignals.push({ e, p });
       }
     } else if (
       e.type === 'way' &&
@@ -147,10 +170,51 @@ export function collectSignals(data, segments, project, inside) {
       if (hit && Math.abs(Math.cos(hit.angle - angle)) > 0.65) addCross(hit.p, hit.s, hit.angle);
     }
   }
+  // Travessia com semáforo longe de cruzamento semaforizado: semáforo de pedestre. Perto de um
+  // cruzamento ela faz parte dele (o foco de pedestres segue o ciclo do cruzamento).
+  const junctionLights = [...lights.values()];
+  for (const { e, p } of pedSignals) {
+    if (junctionLights.some((o) => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 30)) continue;
+    if ([...lights.values()].some((o) => o.ped && Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < 12))
+      continue;
+    addLight(e, p, attach(e, p), true);
+  }
+  syncJunctions([...lights.values()], heads);
   for (const h of heads) assignStopLine(h, crossings);
   return { lights, crossings, heads, stopByArc };
 }
 
+/**
+ * O OSM marca um nó por aproximação; num cruzamento real os focos são coordenados. Junta
+ * semáforos a menos de 40 m (mesmo nível) num grupo com o mesmo ciclo e o mesmo eixo, para
+ * vias perpendiculares nunca ficarem verdes juntas.
+ */
+export function syncJunctions(list, heads = [], radius = 40) {
+  const groups = [];
+  for (const o of list) {
+    if (o.ped) continue;
+    const g = groups.find((g) =>
+      g.some((q) => q.l === o.l && Math.hypot(q.p[0] - o.p[0], q.p[1] - o.p[1]) < radius),
+    );
+    if (g) g.push(o);
+    else groups.push([o]);
+  }
+  for (const g of groups) {
+    const lead = g.reduce((a, b) => (Number(a.id) < Number(b.id) ? a : b));
+    for (const o of g) {
+      o.offset = lead.offset;
+      o.axis = lead.axis;
+      o.junction = g.length;
+    }
+  }
+  for (const h of heads) {
+    if (!h.light || h.light.ped) continue;
+    h.offset = h.light.offset;
+    h.axis = h.light.axis;
+    h.group = approachGroup(h.angle, h.axis);
+  }
+  return groups;
+}
 export function assignStopLine(h, crossings) {
   const p = h.signalPoint || h.p,
     ux = Math.cos(h.angle),
