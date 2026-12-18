@@ -130,6 +130,15 @@ import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import { inclineLevel, terrainZoom } from './incline.js';
 import {
+  collectCalming,
+  bumpAhead,
+  bumpJolt,
+  afterBump,
+  bumpSpeed,
+  drawBump,
+  drawTrafficSign,
+} from './traffic-calming.js';
+import {
   makeTerrain,
   altitude,
   grade,
@@ -279,7 +288,11 @@ let stations = [],
   alighted = 0;
 let trains = [],
   official = { routes: [], stops: [], buses: [], clock: 0 };
-let signals = { lights: new Map(), crossings: [] },
+let calming = { bumps: [], signs: [] },
+  bumpIndex = null,
+  trafficSignIndex = null,
+  bounce = { t: -1e9, amp: 0, id: null },
+  signals = { lights: new Map(), crossings: [] },
   simTime = 0,
   dayTime = 0,
   worldSky = skyAt(8),
@@ -545,6 +558,9 @@ async function ingest(data) {
   for (const o of places) addIndex(placeTiles, o, [...o.p, ...o.p], 250);
   await yieldLoading('Preparando semáforos');
   signals = collectSignals(data, segments, project, boundary.inside);
+  calming = collectCalming(data, segments, project, boundary.inside, signals.crossings);
+  bumpIndex = pointIndex(calming.bumps, (o) => o.p, 64);
+  trafficSignIndex = pointIndex(calming.signs, (o) => [o.x, o.y], 128);
   await yieldLoading('Preparando caminhos de pedestres');
   walkPaths = buildWalkGraph(
     walkingPaths(segments, signals.crossings, boundary.inside),
@@ -1454,6 +1470,9 @@ function updateTraffic(dt) {
       red = Number.isFinite(remaining),
       stop = b.d + remaining;
     if (red) target = Math.min(target, Math.sqrt(10 * remaining));
+    // Lombada à frente: reduz antes e passa devagar.
+    const hump = bumpIndex && bumpAhead(nearby(bumpIndex, b.x, b.y, 30), b.x, b.y, r.angle, 28);
+    if (hump) target = Math.min(target, bumpSpeed(hump.bump.kind) + Math.max(0, hump.dist) * 0.55);
     const next = b.nextArc ? [b.nextArc] : [];
     if (next.length && next.every((n) => Math.cos(n.angle - r.angle) < 0.75) && r.len - b.d < 12)
       target = Math.min(target, isHeavy(b.model) ? 2.5 : 4);
@@ -1548,8 +1567,9 @@ function drawVehicle(
   layer = 0,
 ) {
   // Ladeira: o carro se inclina para cima ou para baixo conforme o relevo no sentido em que anda.
-  const pitch =
+  let pitch =
     mode === 'interior' ? 0 : player ? playerPitch : (grade(terrain, X, Y, angle, layer) ?? 0);
+  pitch += player ? bouncePitch() : bumpPitch(X, Y, angle);
   if (mode !== 'interior' && $('detailed-lighting').checked) {
     const [L, W] = vehicleSize(model || (moto ? 'moto' : 'sedan'));
     drawObjectShadow(ctx, X, Y, angle, L, W, moto ? 1.1 : L > 5.5 ? 2.8 : 1.35, worldSky.light);
@@ -1567,6 +1587,46 @@ function drawVehicle(
     simTime,
     pitch,
   );
+}
+// Tranco da lombada: o carro sobe a frente, depois a traseira, e balança até assentar.
+function bouncePitch() {
+  const t = (performance.now() - bounce.t) / 1000;
+  if (t < 0 || t > 0.9) return 0;
+  return bounce.amp * 0.3 * Math.sin((t * Math.PI * 2) / 0.42) * Math.exp(-4.5 * t);
+}
+// Carros do trânsito passando pela lombada: frente sobe, depois desce.
+function bumpPitch(X, Y, angle) {
+  if (!bumpIndex) return 0;
+  for (const b of nearby(bumpIndex, X, Y, 4)) {
+    const along = (b.p[0] - X) * Math.cos(angle) + (b.p[1] - Y) * Math.sin(angle);
+    if (Math.abs(along) < 2.2 && Math.abs(Math.cos(b.angle - angle)) > 0.5)
+      return 0.16 * Math.sin((along / 2.2) * Math.PI);
+  }
+  return 0;
+}
+// Passou numa lombada entre (x0, y0) e (x1, y1)? Aplica tranco e perda de velocidade.
+function crossBump(x0, y0, x1, y1, now) {
+  if (!bumpIndex || (current?.l || 0) !== 0) return;
+  for (const b of nearby(bumpIndex, x1, y1, 8)) {
+    const ux = Math.cos(b.angle),
+      uy = Math.sin(b.angle),
+      a0 = (x0 - b.p[0]) * ux + (y0 - b.p[1]) * uy,
+      a1 = (x1 - b.p[0]) * ux + (y1 - b.p[1]) * uy,
+      side = Math.abs(-(x1 - b.p[0]) * uy + (y1 - b.p[1]) * ux);
+    if (side > b.w / 2 + 0.8 || a0 * a1 > 0 || (a0 === 0 && a1 === 0)) continue;
+    if (bounce.id === b.id && now - bounce.t < 1500) continue;
+    const jolt = bumpJolt(b.kind, v);
+    bounce = { t: now, amp: Math.max(0.3, jolt), id: b.id };
+    v = afterBump(b.kind, v);
+    audio.event('curb', 0.6 + jolt * 3);
+    if (jolt > 0.85 && now - lastImpact > 900) {
+      scrapeDamage(condition, 1 + jolt * 2, 'front');
+      lastImpact = now;
+      say('Lombada em alta velocidade · condição ' + Math.round(condition.health) + '%');
+      saveFuel();
+    } else if (jolt > 0.45) say('Lombada! Passe devagar');
+    return;
+  }
 }
 let shadowCanvas = null;
 function drawWorldShadows(g, visible, projection, W, H, dpr, x, y, zoom, light) {
@@ -1661,6 +1721,12 @@ function renderFrame() {
     sy = projection.groundY;
   ctx.scale(zoom, zoom * sy);
   ctx.translate(-x, -y);
+  // Tranco da lombada sacode a câmera de leve.
+  const shakeT = (performance.now() - bounce.t) / 1000;
+  if (shakeT >= 0 && shakeT < 0.5 && mode === 'drive') {
+    const k = bounce.amp * 0.22 * Math.exp(-7 * shakeT);
+    ctx.translate(Math.sin(shakeT * 61) * k, Math.cos(shakeT * 47) * k);
+  }
   ctx.lineJoin = 'round';
   let b = [
       x - W / 2 / zoom - 25,
@@ -1840,10 +1906,24 @@ function renderFrame() {
       (o.invadesRoad ??= !o.canopy && invadesRoad(o))
     )
       drawBuilding(o);
+  // O personagem embaixo de um toldo: o toldo fica translúcido para ele continuar visível.
+  const playerUnder = (f) => {
+    const g = f.o.front;
+    if (!g || (mode !== 'walk' && mode !== 'drive')) return false;
+    for (const yy of [y, y + f.lift]) {
+      const dx = x - g.mid[0],
+        dy = yy - g.mid[1],
+        along = dx * g.ux + dy * g.uy,
+        out = dx * g.nx + dy * g.ny;
+      if (Math.abs(along) < g.width / 2 + 0.6 && out > -0.6 && out < g.depth + 1.2) return true;
+    }
+    return false;
+  };
   const drawAwnings = (up) => {
     for (const f of storefronts) {
       if (f.up !== up) continue;
       ctx.save();
+      if (playerUnder(f)) ctx.globalAlpha = 0.5;
       ctx.translate(0, -f.lift);
       drawStorefront(ctx, f.o.front, f.look, zoom);
       ctx.restore();
@@ -1936,6 +2016,14 @@ function renderFrame() {
         }
       }
     }
+    if (l === 0 && bumpIndex && zoom >= 2 && mode !== 'interior')
+      for (const o of nearby(
+        bumpIndex,
+        (b[0] + b[2]) / 2,
+        (b[1] + b[3]) / 2,
+        Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 8,
+      ))
+        drawBump(ctx, o);
     if (l === 0) {
       if (lighting && light.alpha > 0.005) {
         drawWorldShadows(ctx, visible, projection, W, H, dpr, x, y, zoom, light);
@@ -1955,6 +2043,14 @@ function renderFrame() {
         for (const p of streetProps)
           if (p.x >= b[0] && p.x <= b[2] && p.y >= b[1] && p.y <= b[3])
             drawStreetProp(ctx, p, projection.heightY / projection.groundY);
+      if (mode !== 'interior' && zoom >= 2.5 && trafficSignIndex)
+        for (const o of nearby(
+          trafficSignIndex,
+          (b[0] + b[2]) / 2,
+          (b[1] + b[3]) / 2,
+          Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 6,
+        ))
+          drawTrafficSign(ctx, o, projection.heightY / projection.groundY);
     }
     for (const o of signals.crossings) {
       if (o.l !== l || o.p[0] < b[0] || o.p[0] > b[2] || o.p[1] < b[1] || o.p[1] > b[3]) continue;
@@ -1994,8 +2090,8 @@ function renderFrame() {
       drawTrack(ctx, o, zoom, textures.ballast);
     drawTrains(ctx, trains, l, b);
     if (l === 0) {
-      // Fachadas sobre a calçada: mesinhas no chão e toldos (elevados pela câmera inclinada),
-      // depois das ruas e antes de pessoas e veículos, para ninguém sumir debaixo do toldo.
+      // Mesinhas das fachadas no chão, antes de pessoas e veículos. Os toldos ficam acima da
+      // cabeça e são desenhados depois de quem está no chão (abaixo).
       for (const { o, look } of storefronts)
         drawOutdoorTables(
           ctx,
@@ -2005,8 +2101,6 @@ function renderFrame() {
           Number(o.id) || 0,
           weather.rain > 0.3 || !isOpen(look, worldSky.hour),
         );
-      // toldos de fachadas viradas para cima ficam na borda do telhado, atrás do prédio
-      drawAwnings(true);
     }
     drawPeople(ctx, people, l, b, zoom, weather.rain);
     for (const t of official.buses)
@@ -2049,8 +2143,10 @@ function renderFrame() {
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
     }
     if (l === 0) {
-      // Prédios depois de ruas, pessoas e veículos: quem passa atrás de uma casa some debaixo
-      // do telhado deslocado pela câmera inclinada. Toldos de fachadas visíveis na frente.
+      // Toldos acima de quem está na calçada (os de fachadas viradas para cima ficam atrás do
+      // telhado). Prédios depois de ruas, pessoas e veículos: quem passa atrás de uma casa some
+      // debaixo do telhado deslocado pela câmera inclinada. Toldos de fachadas visíveis na frente.
+      drawAwnings(true);
       for (const o of buildings)
         if (!(mode === 'interior' && room?.building === o) && !o.invadesRoad) drawBuilding(o);
       drawAwnings(false);
@@ -2885,6 +2981,7 @@ function frame(now) {
       audioThrottle = throttle;
       v = playerSpeed(v, throttle, pressed('Space') || padBrake, dt, roadSlope);
       a += steer * (Math.abs(v) < 0.3 ? 1 : Math.min(1, Math.abs(v) / 3) * Math.sign(v)) * 1.8 * dt;
+      crossBump(x, y, x + Math.cos(a) * v * dt, y + Math.sin(a) * v * dt, now);
       let X = x + Math.cos(a) * v * dt,
         Y = y + Math.sin(a) * v * dt,
         n = nearest(X, Y, current, x, y),
