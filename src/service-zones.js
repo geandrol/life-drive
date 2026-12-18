@@ -1,5 +1,5 @@
 // @ts-check
-import { projection } from './roads.js';
+import { projection, isAccessWay } from './roads.js';
 import { logoFor } from './logos.js';
 const local = (c, a, u, v) => [
   c[0] + Math.cos(a) * u - Math.sin(a) * v,
@@ -49,107 +49,308 @@ export function lotClear(center, angle, halfLength, halfWidth, roads, margin = 0
       })(),
   );
 }
-export function createServiceZones(places, segments, allowed) {
+/** @param {number[]} pt @param {number[][]} poly */
+function insideShape(pt, poly) {
+  let yes = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i],
+      b = poly[j];
+    if (
+      a[1] > pt[1] !== b[1] > pt[1] &&
+      pt[0] < ((b[0] - a[0]) * (pt[1] - a[1])) / (b[1] - a[1]) + a[0]
+    )
+      yes = !yes;
+  }
+  return yes;
+}
+/** Trecho de via dentro da área do local (ou encostado nela). */
+function touchesShape(r, poly) {
+  const mid = [(r.p[0] + r.q[0]) / 2, (r.p[1] + r.q[1]) / 2];
+  if ([r.p, r.q, mid].some((pt) => insideShape(pt, poly))) return true;
+  return poly.some((a, i) => i > 0 && segmentDistance(poly[i - 1], a, r.p, r.q) < 2);
+}
+/**
+ * Pistas internas reais do local: vias de serviço dentro da área do posto/oficina no mapa
+ * ou, sem área mapeada, a até 20 m do ponto.
+ */
+export function ownLanes(place, segments) {
+  return segments.filter(
+    (r) =>
+      r.l === 0 &&
+      isAccessWay(r.t) &&
+      (place.shape ? touchesShape(r, place.shape) : projection(...place.p, r).distance <= 20),
+  );
+}
+/** Cobertura de bombas do posto: a que contém o ponto, está na área do posto ou a até 25 m. */
+function canopyFor(place, canopies) {
+  let best = null,
+    bestD = 25;
+  for (const c of canopies) {
+    const mid = [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2];
+    if (insideShape(place.p, c.p) || (place.shape && insideShape(mid, place.shape))) return c;
+    const d = Math.hypot(mid[0] - place.p[0], mid[1] - place.p[1]);
+    if (d < bestD) {
+      best = c;
+      bestD = d;
+    }
+  }
+  return best;
+}
+/** Área de abastecimento embaixo de uma cobertura real, alinhada ao lado mais longo. */
+export function canopyZone(place, roof, roads) {
+  const p = roof.p;
+  let angle = 0,
+    longest = 0;
+  for (let i = 1; i < p.length; i++) {
+    const len = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    if (len > longest) {
+      longest = len;
+      angle = Math.atan2(p[i][1] - p[i - 1][1], p[i][0] - p[i - 1][0]);
+    }
+  }
+  const c = Math.cos(angle),
+    sn = Math.sin(angle),
+    us = p.map((q) => q[0] * c + q[1] * sn),
+    vs = p.map((q) => -q[0] * sn + q[1] * c),
+    u0 = Math.min(...us),
+    u1 = Math.max(...us),
+    v0 = Math.min(...vs),
+    v1 = Math.max(...vs),
+    halfLen = (u1 - u0) / 2,
+    halfWid = (v1 - v0) / 2;
+  if (halfLen < 2.6 || halfWid < 1.8) return null;
+  const mu = (u0 + u1) / 2,
+    mv = (v0 + v1) / 2,
+    center = [mu * c - mv * sn, mu * sn + mv * c],
+    u = Math.max(2.8, Math.min(6, halfLen - 0.4)),
+    v = Math.max(2.2, Math.min(4.2, halfWid - 0.3)),
+    side = 1,
+    pumps = (u >= 6 ? [-2.2, 2.2] : [0]).map((d) => local(center, angle, d, side * (v - 0.75)));
+  let road = null,
+    near = Infinity;
+  for (const r of roads) {
+    const d = projection(...center, r).distance;
+    if (d < near) {
+      near = d;
+      road = r;
+    }
+  }
+  if (!road) return null;
+  return {
+    place,
+    type: 'fuel',
+    center,
+    pump: pumps[0],
+    pumps,
+    angle,
+    road,
+    side,
+    score: 0,
+    u,
+    v,
+    access: 0,
+    driveHalf: 0,
+    canopy: roof,
+  };
+}
+/** Área de abastecimento centrada numa pista interna real do posto. */
+function onLaneZone(place, lanes, nearby, allowed, out) {
+  let best = null;
+  for (const r of lanes) {
+    const len = Math.hypot(r.q[0] - r.p[0], r.q[1] - r.p[1]),
+      angle = Math.atan2(r.q[1] - r.p[1], r.q[0] - r.p[0]);
+    if (len < 6) continue;
+    const u = Math.min(4.6, len / 2 - 0.5),
+      v = Math.max(2.2, r.w / 2 + 0.9);
+    for (let t = u; t <= len - u; t += 1.5) {
+      const center = [r.p[0] + Math.cos(angle) * t, r.p[1] + Math.sin(angle) * t];
+      if (
+        place.shape &&
+        !insideShape(center, place.shape) &&
+        Math.hypot(center[0] - place.p[0], center[1] - place.p[1]) > 25
+      )
+        continue;
+      if (
+        out.some((z) => Math.hypot(z.center[0] - center[0], z.center[1] - center[1]) < z.u + u + 3)
+      )
+        continue;
+      // bombas na borda da pista, longe de prédios
+      for (const side of [1, -1]) {
+        const pumps = [local(center, angle, 0, side * (v - 0.75))];
+        if (!pumps.every((p) => allowed(...p)) || !allowed(...center)) continue;
+        if (
+          !lotClear(
+            center,
+            angle,
+            u,
+            v,
+            nearby.filter((q) => q !== r && !lanes.includes(q)),
+            0.3,
+          )
+        )
+          continue;
+        const score = Math.hypot(center[0] - place.p[0], center[1] - place.p[1]);
+        if (!best || score < best.score)
+          best = {
+            place,
+            type: 'fuel',
+            center,
+            pump: pumps[0],
+            pumps,
+            angle,
+            road: r,
+            side,
+            score,
+            u,
+            v,
+            access: 0,
+            driveHalf: 0,
+          };
+      }
+    }
+  }
+  return best;
+}
+export function createServiceZones(places, segments, allowed, canopies = []) {
   const out = [];
   for (const place of places) {
     const type = place.kind?.[0];
     if (type !== 'fuel' && type !== 'repair') continue;
     let best = null;
-    const nearby = segments.filter((r) => r.l === 0 && projection(...place.p, r).distance <= 95);
-    for (const r of nearby) {
-      const h = projection(...place.p, r);
-      if (h.distance > 55) continue;
-      const n = [-Math.sin(h.angle), Math.cos(h.angle)],
-        preferred = Math.sign((place.p[0] - h.p[0]) * n[0] + (place.p[1] - h.p[1]) * n[1]) || 1;
-      for (const side of [preferred, -preferred])
-        for (const size of type === 'fuel'
-          ? [
-              { u: 6, v: 4.2 },
-              { u: 4.6, v: 3.5 },
-            ]
-          : [{ u: 4.5, v: 2.5 }])
-          for (const d of [0, 4, -4, 8, -8, 12, -12])
-            for (const gap of [0.65, 1.65, 3.65]) {
-              const edge = r.w / 2 + gap,
-                offset = edge + size.v,
-                center = local(h.p, h.angle, d, side * offset);
-              const foot = local(h.p, h.angle, d, 0);
-              if (projection(...foot, r).distance > 0.1) continue;
-              const score =
-                Math.hypot(center[0] - place.p[0], center[1] - place.p[1]) +
-                (side !== preferred ? 5 : 0) +
-                (size.u < 6 && type === 'fuel' ? 4 : 0);
-              if (
-                score > 40 ||
-                (best && score >= best.score) ||
-                out.some(
-                  (z) =>
-                    Math.hypot(z.center[0] - center[0], z.center[1] - center[1]) < z.u + size.u + 3,
-                )
-              )
-                continue;
-              if (!lotClear(center, h.angle, size.u, size.v, nearby, 0.65)) continue;
-              let valid = true;
-              for (let u = -size.u; u <= size.u + 0.001 && valid; u += 0.5)
-                for (let v = -size.v; v <= size.v + 0.001; v += 0.5)
-                  if (!allowed(...local(center, h.angle, u, v))) {
-                    valid = false;
-                    break;
-                  }
-              if (
-                !valid ||
-                ![
-                  [-size.u, -size.v],
-                  [size.u, -size.v],
-                  [size.u, size.v],
-                  [-size.u, size.v],
-                ].every(([u, v]) => allowed(...local(center, h.angle, u, v)))
-              )
-                continue;
-              const access = offset - r.w / 2 + 0.15,
-                driveHalf = 2.0;
-              const entrance = local(center, h.angle, 0, -side * (size.v + (access - size.v) / 2));
-              if (
-                !lotClear(
-                  entrance,
-                  h.angle,
-                  driveHalf,
-                  (access - size.v) / 2,
-                  nearby.filter((q) => q !== r),
-                  0.15,
-                )
-              )
-                continue;
-              for (let v = size.v; v <= access + 0.01 && valid; v += 0.4)
-                for (const u of [-driveHalf, 0, driveHalf])
-                  if (!allowed(...local(center, h.angle, u, -side * v))) {
-                    valid = false;
-                    break;
-                  }
-              if (!valid) continue;
-              const pumps =
-                type === 'fuel'
-                  ? (size.u >= 6 ? [-2.2, 2.2] : [0]).map((u) =>
-                      local(center, h.angle, u, side * (size.v - 0.75)),
-                    )
-                  : [];
-              best = {
-                place,
-                type,
-                center,
-                pump: pumps[0],
-                pumps,
-                angle: h.angle,
-                road: r,
-                side,
-                score,
-                u: size.u,
-                v: size.v,
-                access,
-                driveHalf,
-              };
-            }
+    const nearby = segments.filter((r) => r.l === 0 && projection(...place.p, r).distance <= 95),
+      lanes = ownLanes(place, segments);
+    // 1) Embaixo da cobertura real das bombas, quando o mapa a tem.
+    const roof = type === 'fuel' ? canopyFor(place, canopies) : null;
+    if (roof) {
+      const z = canopyZone(place, roof, nearby);
+      if (
+        z &&
+        !out.some(
+          (o) => Math.hypot(o.center[0] - z.center[0], o.center[1] - z.center[1]) < o.u + z.u + 3,
+        )
+      ) {
+        out.push(z);
+        continue;
+      }
     }
+    // 2–5) Ao longo das pistas internas reais (bombas ficam junto delas), de preferência
+    // dentro da área real do local; por último, como antes, ao lado da rua mais próxima.
+    const attempts = [
+      ...(lanes.length
+        ? [
+            [lanes, true],
+            [lanes, false],
+          ]
+        : []),
+      ...(place.shape ? [[nearby, true]] : []),
+      [nearby, false],
+    ];
+    for (const [candidates, requireArea] of attempts) {
+      const inArea = (pt) => !requireArea || !place.shape || insideShape(pt, place.shape);
+      for (const r of best ? [] : candidates) {
+        const h = projection(...place.p, r);
+        if (h.distance > 55) continue;
+        const n = [-Math.sin(h.angle), Math.cos(h.angle)],
+          preferred = Math.sign((place.p[0] - h.p[0]) * n[0] + (place.p[1] - h.p[1]) * n[1]) || 1;
+        for (const side of [preferred, -preferred])
+          for (const size of type === 'fuel'
+            ? [
+                { u: 6, v: 4.2 },
+                { u: 4.6, v: 3.5 },
+              ]
+            : [{ u: 4.5, v: 2.5 }])
+            for (const d of [0, 4, -4, 8, -8, 12, -12])
+              for (const gap of [0.65, 1.65, 3.65]) {
+                const edge = r.w / 2 + gap,
+                  offset = edge + size.v,
+                  center = local(h.p, h.angle, d, side * offset);
+                const foot = local(h.p, h.angle, d, 0);
+                if (projection(...foot, r).distance > 0.1) continue;
+                const score =
+                  Math.hypot(center[0] - place.p[0], center[1] - place.p[1]) +
+                  (side !== preferred ? 5 : 0) +
+                  (size.u < 6 && type === 'fuel' ? 4 : 0);
+                if (
+                  score > 40 ||
+                  (best && score >= best.score) ||
+                  out.some(
+                    (z) =>
+                      Math.hypot(z.center[0] - center[0], z.center[1] - center[1]) <
+                      z.u + size.u + 3,
+                  )
+                )
+                  continue;
+                if (!inArea(center)) continue;
+                if (!lotClear(center, h.angle, size.u, size.v, nearby, 0.65)) continue;
+                let valid = true;
+                for (let u = -size.u; u <= size.u + 0.001 && valid; u += 0.5)
+                  for (let v = -size.v; v <= size.v + 0.001; v += 0.5)
+                    if (!allowed(...local(center, h.angle, u, v))) {
+                      valid = false;
+                      break;
+                    }
+                if (
+                  !valid ||
+                  ![
+                    [-size.u, -size.v],
+                    [size.u, -size.v],
+                    [size.u, size.v],
+                    [-size.u, size.v],
+                  ].every(([u, v]) => allowed(...local(center, h.angle, u, v)))
+                )
+                  continue;
+                const access = offset - r.w / 2 + 0.15,
+                  driveHalf = 2.0;
+                const entrance = local(
+                  center,
+                  h.angle,
+                  0,
+                  -side * (size.v + (access - size.v) / 2),
+                );
+                if (
+                  !lotClear(
+                    entrance,
+                    h.angle,
+                    driveHalf,
+                    (access - size.v) / 2,
+                    nearby.filter((q) => q !== r),
+                    0.15,
+                  )
+                )
+                  continue;
+                for (let v = size.v; v <= access + 0.01 && valid; v += 0.4)
+                  for (const u of [-driveHalf, 0, driveHalf])
+                    if (!allowed(...local(center, h.angle, u, -side * v))) {
+                      valid = false;
+                      break;
+                    }
+                if (!valid) continue;
+                const pumps =
+                  type === 'fuel'
+                    ? (size.u >= 6 ? [-2.2, 2.2] : [0]).map((u) =>
+                        local(center, h.angle, u, side * (size.v - 0.75)),
+                      )
+                    : [];
+                best = {
+                  place,
+                  type,
+                  center,
+                  pump: pumps[0],
+                  pumps,
+                  angle: h.angle,
+                  road: r,
+                  side,
+                  score,
+                  u: size.u,
+                  v: size.v,
+                  access,
+                  driveHalf,
+                };
+              }
+      }
+    }
+    // 6) Sem espaço ao lado: bombas sobre a própria pista interna real (chão do posto).
+    if (!best && type === 'fuel') best = onLaneZone(place, lanes, nearby, allowed, out);
     if (best) out.push(best);
   }
   return out;

@@ -3,7 +3,20 @@
 import { placeSubtype } from './storefront.js';
 // Texturas em src/textures.js (alta resolução, sem emenda na repetição).
 export { makeTextures } from './textures.js';
+/**
+ * Cobertura aberta (bombas de posto, garagem coberta): telhado sobre pilares, sem paredes.
+ * Carros e pessoas passam por baixo.
+ * @param {Record<string, string>} t
+ */
+export function isCanopy(t) {
+  return (
+    t.building === 'roof' ||
+    t.building === 'carport' ||
+    (t.amenity === 'fuel' && !!t.building && !t.shop && t.building !== 'retail')
+  );
+}
 export function roofType(t, seed) {
+  if (isCanopy(t)) return 'metal';
   const m = t['roof:material'] || '';
   if (/tile/.test(m)) return 'clay';
   if (/metal|tin|eternit/.test(m)) return 'metal';
@@ -56,12 +69,16 @@ export function collectPlaces(data, project, inside) {
     const t = e.tags || {},
       kind = placeType(t);
     if (!kind) continue;
-    let p;
+    let p,
+      shape = null;
     if (Number.isFinite(e.lat) && Number.isFinite(e.lon)) p = project(e);
     else if (e.geometry?.length) {
       const ps = e.geometry
         .filter((q) => q && Number.isFinite(q.lat) && Number.isFinite(q.lon))
         .map(project);
+      // área real do local (polígono fechado do mapa), usada por exemplo no pátio do posto
+      if (ps.length > 3 && Math.hypot(ps[0][0] - ps.at(-1)[0], ps[0][1] - ps.at(-1)[1]) < 0.5)
+        shape = ps;
       if (ps.length)
         p = [
           ps.reduce((s, q) => s + q[0], 0) / ps.length,
@@ -83,6 +100,7 @@ export function collectPlaces(data, project, inside) {
       p,
       kind,
       sub: placeSubtype(t, t.name || ''),
+      shape,
       name: t.name || t.brand || kind[1],
       brand: t.brand || null,
       named: !!(t.name || t.brand),

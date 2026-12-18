@@ -16,11 +16,19 @@ export function laneCount(t) {
   if (Number.isFinite(n) && n > 0) return Math.min(10, Math.max(d.length, n));
   return Math.min(10, Math.max(d.length, f + b || d.length));
 }
+/** Acesso de serviço (entrada de garagem, pátio, posto, estacionamento, viela) — não é rua. */
+export function isAccessWay(t) {
+  return t?.highway === 'service';
+}
+/** Largura de acessos sem largura no mapa, por tipo (metros). */
+const ACCESS_WIDTH = { driveway: 3, 'drive-through': 3.2, parking_aisle: 4.2, alley: 3.6 };
 export function roadWidth(t) {
   const w = parseFloat(t.width),
     lanes = laneCount(t);
   if (Number.isFinite(w) && w > 2 && w < 50)
     return Math.max(w, directions(t).length === 2 ? 5 : 2.8);
+  if (isAccessWay(t) && !Number.isFinite(parseInt(t.lanes, 10)))
+    return ACCESS_WIDTH[t.service] ?? 4;
   return Math.max(
     lanes * 3.15,
     ({
