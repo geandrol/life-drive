@@ -63,6 +63,7 @@ import {
   drawRoadDetails,
   drawCrosswalk,
   clearRoadDecoration,
+  SIDEWALK_WIDTH,
 } from './road-art.js';
 import { buildingStyle, drawFacades, drawRoofDetails } from './building-art.js';
 import { cameraProjection, roofLift, drawBuildingWalls } from './camera-tilt.js';
@@ -116,7 +117,7 @@ import {
   vehicleGap,
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
-import { sidewalkAt, curbBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
+import { surfaceAt, surfaceBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
 import {
   storeStyle,
   frontGeometry,
@@ -244,7 +245,7 @@ let serviceZones = [],
   condition = vehicleCondition(),
   repairing = false,
   lastImpact = -Infinity,
-  onSidewalk = false;
+  surface = 'road';
 let fuel = fuelState(),
   refueling = false,
   fuelSaveClock = 0,
@@ -727,22 +728,47 @@ function crash(
     saveFuel();
   }
 }
-/** Movimento para a calçada: a via da calçada, 'blocked' (prédio ou pedestre) ou null. */
-function curbMove(X, Y) {
+/**
+ * Movimento fora do asfalto da via atual (camada térrea): superfície de destino
+ * ({kind, s}) ou {blocked} — prédio, trilho ou pessoa. null em pontes/viadutos.
+ */
+function offroadMove(X, Y) {
   const level = current?.l ?? 0;
   if (level !== 0) return null;
   const list = [];
   for (let i = -1; i <= 1; i++)
     for (let k = -1; k <= 1; k++)
       list.push(...(grid.get(Math.floor(X / 40) + i + ',' + (Math.floor(Y / 40) + k)) || []));
-  const hit = sidewalkAt(X, Y, new Set(list), level);
-  if (!hit) return null;
-  const nearBuilding = (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
-    (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
-  );
-  if (nearBuilding || pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
-    return 'blocked';
-  return hit;
+  const surf = surfaceAt(X, Y, new Set(list), level);
+  const near = tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || [];
+  if (
+    near.some(
+      (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
+    )
+  )
+    return { blocked: 'building' };
+  if (
+    surf.kind !== 'road' &&
+    near.some(
+      (o) =>
+        o.kind === 'rail' &&
+        o.l === 0 &&
+        o.t.railway === 'rail' &&
+        nearBox(o.box, X, Y, 2) &&
+        o.p.some((p, i) => i > 0 && roadProjection(X, Y, { p: o.p[i - 1], q: p }).distance < 2),
+    )
+  )
+    return { blocked: 'rail' };
+  if (pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
+    return { blocked: 'person' };
+  return surf;
+}
+/** O polígono do prédio invade o asfalto de alguma via térrea (erro comum do mapeamento)? */
+function invadesRoad(o) {
+  for (const v of o.p)
+    for (const r of grid.get(Math.floor(v[0] / 40) + ',' + Math.floor(v[1] / 40)) || [])
+      if (r.l === 0 && r.w / 2 - roadProjection(v[0], v[1], r).distance > 0.3) return true;
+  return false;
 }
 function stopRefuel(message) {
   if (!refueling) return;
@@ -843,7 +869,7 @@ function reset() {
   walkPhase = 0;
   walkMoving = false;
   current = spawn;
-  onSidewalk = false;
+  surface = 'road';
   x = (spawn.p[0] + spawn.q[0]) / 2;
   y = (spawn.p[1] + spawn.q[1]) / 2;
   a =
@@ -939,7 +965,7 @@ function toggleCar() {
       say('Saída disponível apenas na superfície');
       return;
     }
-    const car = { x, y, a, road: current },
+    const car = { x, y, a, road: current, surface },
       p = exitPosition(car, (X, Y) => canWalk(X, Y, true));
     if (!p) {
       say('Sem espaço seguro para sair');
@@ -963,6 +989,7 @@ function toggleCar() {
     y = car.y;
     a = car.a;
     current = car.road;
+    surface = car.surface || 'road';
     mode = 'drive';
     parked = null;
     v = 0;
@@ -1621,60 +1648,83 @@ function render() {
     }
   }
   if (relief && $('relief-mode').value !== 'off') drawShade(ctx, relief);
-  const storefronts = [],
+  // Prédios são desenhados depois do que está no chão (ruas, pessoas, veículos), para a
+  // câmera inclinada esconder quem passa atrás de uma casa. Aqui só se preparam as fachadas
+  // e as portas; a sala em que o jogador está entra agora, por baixo dele.
+  const buildings = visible
+      .filter((o) => o.kind === 'building')
+      .sort((a, b) => a.box[3] - b.box[3]),
+    detailedBuildings = $('detailed-buildings').checked,
+    storefronts = [],
     doors = [];
-  for (const o of visible
-    .filter((o) => o.kind === 'building')
-    .sort((a, b) => a.box[3] - b.box[3])) {
+  for (const o of buildings) {
     if (mode === 'interior' && room?.building === o) {
       drawWorldRoom(ctx, room, zoom);
       continue;
     }
-    if (!lighting) {
-      ctx.save();
-      ctx.translate(1.4, 1.8);
-      path(ctx, o, true);
-      ctx.fillStyle = '#4d5548';
-      ctx.fill();
-      ctx.restore();
-    }
-    const lift = roofLift(o, projection),
-      detailed = $('detailed-buildings').checked,
-      style = detailed ? (o.visualStyle ??= buildingStyle(o)) : null;
-    if (detailed) drawFacades(ctx, o, lift, zoom, style);
-    else drawBuildingWalls(ctx, o, lift);
-    ctx.save();
-    ctx.translate(0, -lift);
-    path(ctx, o, true);
-    ctx.fillStyle =
-      zoom >= 2
-        ? textures[o.roof]
-        : { clay: '#b87e64', metal: '#9ba7aa', concrete: '#aaa79e', commercial: '#81929a' }[o.roof];
-    ctx.fill();
-    if (detailed) drawRoofDetails(ctx, o, zoom, style);
-    const place = o.interiorPlace || o.signPlace;
-    if (place) drawRoofMark(ctx, o, storeStyle(place), place.named ? place.name : '', zoom);
-    path(ctx, o, true);
-    ctx.strokeStyle = '#786c60';
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
-    if (o.sign) drawSign(ctx, o.sign, zoom);
-    ctx.restore();
-    // Toldos e mesinhas ficam sobre a calçada: são desenhados depois das ruas (abaixo).
-    // Câmera inclinada: em fachada virada para baixo da tela (visível) o toldo fica a meia
-    // altura da parede; em fachada virada para cima, na borda do telhado deslocado.
-    if (o.interiorPlace?.interior?.door && detailed) {
+    // Toldos e mesinhas ficam sobre a calçada. Câmera inclinada: em fachada virada para
+    // baixo da tela (visível) o toldo fica a meia altura da parede; em fachada virada para
+    // cima, na borda do telhado deslocado.
+    if (o.interiorPlace?.interior?.door && detailedBuildings) {
       const look = storeStyle(o.interiorPlace);
       o.front ??= frontGeometry(o, o.interiorPlace.interior.door, look);
+      const up = o.interiorPlace.interior.door.n[1] < 0;
       if (o.front)
-        storefronts.push({
-          o,
-          look,
-          lift: lift * (o.interiorPlace.interior.door.n[1] < 0 ? 1 : 0.5),
-        });
+        storefronts.push({ o, look, up, lift: roofLift(o, projection) * (up ? 1 : 0.5) });
     }
     if (o.interiorPlace && zoom >= 2.5) doors.push(o.interiorPlace);
   }
+  const drawBuilding = (o, shadow = true) => {
+    {
+      if (!lighting && shadow) {
+        ctx.save();
+        ctx.translate(1.4, 1.8);
+        path(ctx, o, true);
+        ctx.fillStyle = '#4d5548';
+        ctx.fill();
+        ctx.restore();
+      }
+      const lift = roofLift(o, projection),
+        detailed = detailedBuildings,
+        style = detailed ? (o.visualStyle ??= buildingStyle(o)) : null;
+      if (detailed) drawFacades(ctx, o, lift, zoom, style);
+      else drawBuildingWalls(ctx, o, lift);
+      ctx.save();
+      ctx.translate(0, -lift);
+      path(ctx, o, true);
+      ctx.fillStyle =
+        zoom >= 2
+          ? textures[o.roof]
+          : { clay: '#b87e64', metal: '#9ba7aa', concrete: '#aaa79e', commercial: '#81929a' }[
+              o.roof
+            ];
+      ctx.fill();
+      if (detailed) drawRoofDetails(ctx, o, zoom, style);
+      const place = o.interiorPlace || o.signPlace;
+      if (place) drawRoofMark(ctx, o, storeStyle(place), place.named ? place.name : '', zoom);
+      path(ctx, o, true);
+      ctx.strokeStyle = '#786c60';
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+      if (o.sign) drawSign(ctx, o.sign, zoom);
+      ctx.restore();
+    }
+  };
+  // Prédios que invadem o asfalto (erro de mapeamento, ~3,5%) ficam por baixo das ruas, como
+  // antes; os demais são desenhados depois de quem está no chão (abaixo), para o telhado
+  // inclinado cobrir quem passa atrás da casa.
+  for (const o of buildings)
+    if (!(mode === 'interior' && room?.building === o) && (o.invadesRoad ??= invadesRoad(o)))
+      drawBuilding(o);
+  const drawAwnings = (up) => {
+    for (const f of storefronts) {
+      if (f.up !== up) continue;
+      ctx.save();
+      ctx.translate(0, -f.lift);
+      drawStorefront(ctx, f.o.front, f.look, zoom);
+      ctx.restore();
+    }
+  };
   const underDeck = (X, Y, L) => coveredByDeck(X, Y, L, streetRoadsAt(X, Y));
   // Camada de desenho dos veículos: sobe para a camada da ponte perto das emendas.
   const drawLevel = (X, Y, L, half = 2.3) =>
@@ -1726,7 +1776,8 @@ function render() {
         drawRoadCenter(ctx, o, cap);
       }
     } else {
-      for (const o of rr) line(ctx, o, zoom >= 2 ? textures.walk : '#c1b8a2', o.w + 2.2, cap);
+      for (const o of rr)
+        line(ctx, o, zoom >= 2 ? textures.walk : '#c1b8a2', o.w + 2 * SIDEWALK_WIDTH + 0.28, cap);
       for (const o of rr) line(ctx, o, zoom >= 2 ? textures.asphalt : '#484d4d', o.w, cap);
       ctx.setLineDash([3, 4]);
       for (const o of rr) if (directions(o.t).length === 2) line(ctx, o, '#d6bb72', 0.23, cap);
@@ -1830,12 +1881,8 @@ function render() {
           Number(o.id) || 0,
           weather.rain > 0.3 || !isOpen(look, worldSky.hour),
         );
-      for (const { o, look, lift } of storefronts) {
-        ctx.save();
-        ctx.translate(0, -lift);
-        drawStorefront(ctx, o.front, look, zoom);
-        ctx.restore();
-      }
+      // toldos de fachadas viradas para cima ficam na borda do telhado, atrás do prédio
+      drawAwnings(true);
     }
     drawPeople(ctx, people, l, b, zoom, weather.rain);
     for (const t of official.buses)
@@ -1866,6 +1913,13 @@ function render() {
     if ((mode === 'walk' || mode === 'interior') && l === 0) {
       if (lighting) drawObjectShadow(ctx, x, y, a, 0.75, 0.55, 1.65, light);
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
+    }
+    if (l === 0) {
+      // Prédios depois de ruas, pessoas e veículos: quem passa atrás de uma casa some debaixo
+      // do telhado deslocado pela câmera inclinada. Toldos de fachadas visíveis na frente.
+      for (const o of buildings)
+        if (!(mode === 'interior' && room?.building === o) && !o.invadesRoad) drawBuilding(o);
+      drawAwnings(false);
     }
   }
   // Etiquetas de entrada por cima dos toldos.
@@ -2675,8 +2729,8 @@ function frame(now) {
         oldY = y,
         roadSlope = grade(terrain, x, y, a, current?.l || 0);
       const oldAngle = a;
-      let curb = null;
-      if (onSidewalk) v = sidewalkDrag(v, dt);
+      let off = null;
+      if (surface !== 'road') v = sidewalkDrag(v, dt);
       let throttle = Math.max(
           -1,
           Math.min(
@@ -2724,29 +2778,38 @@ function frame(now) {
         x = X;
         y = Y;
         current = n.s;
-        if (onSidewalk) {
-          onSidewalk = false;
-          v = curbBump(v, false).speed;
+        if (surface !== 'road') {
+          v = surfaceBump(v, surface, 'road').speed;
+          surface = 'road';
           audio.event('curb', 0.5);
         }
-      } else if ((curb = curbMove(X, Y))) {
-        // Calçada: pode subir, com solavanco; prédios e pedestres continuam bloqueando.
-        if (curb === 'blocked') v = 0;
-        else {
+      } else if ((off = offroadMove(X, Y))) {
+        // Calçada e terreno (grama, terra): pode andar, com solavanco e velocidade limitada.
+        // Prédios e trilhos são colisão; pedestre só faz o carro parar.
+        if (off.blocked === 'person') v = 0;
+        else if (off.blocked) {
+          crash(v, now);
+          v = 0;
+        } else {
           x = X;
           y = Y;
-          current = curb.s;
-          if (!onSidewalk) {
-            onSidewalk = true;
-            const bump = curbBump(v, true);
+          if (off.s) current = off.s;
+          if (off.kind !== surface) {
+            const bump = surfaceBump(v, surface, off.kind);
             v = bump.speed;
             audio.event('curb', Math.abs(v));
             if (bump.damage > 0 && now - lastImpact > 900) {
               scrapeDamage(condition, bump.damage, 'front');
               lastImpact = now;
-              say('Subiu na calçada · condição ' + Math.round(condition.health) + '%');
+              say(
+                (off.kind === 'sidewalk' ? 'Subiu na calçada' : 'Saiu da pista') +
+                  ' · condição ' +
+                  Math.round(condition.health) +
+                  '%',
+              );
               saveFuel();
             }
+            surface = off.kind;
           }
         }
       } else {

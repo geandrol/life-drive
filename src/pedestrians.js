@@ -3,6 +3,7 @@ import { pointIndex, nearby } from './spatial-index.js';
 import { grade, walkingSpeed } from './terrain.js';
 import { phase, approachGroup } from './signals.js';
 import { projection } from './roads.js';
+import { WALK_OFFSET } from './road-art.js';
 const colors = [
     '#b34b55',
     '#357e9a',
@@ -61,7 +62,7 @@ export function sidewalk(s, side) {
   const dx = s.q[0] - s.p[0],
     dy = s.q[1] - s.p[1],
     len = Math.hypot(dx, dy) || 1,
-    off = s.w / 2 + 0.55;
+    off = s.w / 2 + WALK_OFFSET;
   return {
     p: [s.p[0] - (dy / len) * off * side, s.p[1] + (dx / len) * off * side],
     q: [s.q[0] - (dy / len) * off * side, s.q[1] + (dx / len) * off * side],
@@ -90,7 +91,7 @@ export function walkingPaths(segments, crossings, inside) {
   }
   for (const c of crossings) {
     const a = c.angle + Math.PI / 2,
-      h = c.w / 2 + 0.55,
+      h = c.w / 2 + WALK_OFFSET,
       p = [c.p[0] - Math.cos(a) * h, c.p[1] - Math.sin(a) * h],
       q = [c.p[0] + Math.cos(a) * h, c.p[1] + Math.sin(a) * h];
     if (inside(...p) && inside(...q)) paths.push({ p, q, l: c.l, cross: true, mark: c });
