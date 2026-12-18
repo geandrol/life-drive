@@ -1909,17 +1909,39 @@ function render() {
     }
   }
   if (zoom > 2) {
-    ctx.font = '2.8px sans-serif';
-    ctx.fillStyle = '#eee';
+    // Nomes de rua como num mapa: tamanho fixo na tela, ao longo da via, com contorno.
+    const px = 1 / zoom;
+    ctx.save();
+    ctx.font = `600 ${12.5 * px}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
     let names = new Set();
     for (const o of visible.filter((o) => o.kind === 'road')) {
-      if (!o.t.name || names.has(o.t.name)) continue;
-      let p = o.p[Math.floor(o.p.length / 2)];
-      if (Math.hypot(p[0] - x, p[1] - y) < 180) {
-        ctx.fillText(o.t.name, p[0], p[1] - o.w / 2);
-        names.add(o.t.name);
-      }
+      if (!o.t.name || names.has(o.t.name) || o.p.length < 2) continue;
+      const i = Math.max(1, Math.floor(o.p.length / 2)),
+        p = o.p[i - 1],
+        q = o.p[i],
+        len = Math.hypot(q[0] - p[0], q[1] - p[1]),
+        mx = (p[0] + q[0]) / 2,
+        my = (p[1] + q[1]) / 2;
+      const width = ctx.measureText(o.t.name).width;
+      if (len < width * 0.6 || Math.hypot(mx - x, my - y) < 8 || Math.hypot(mx - x, my - y) > 180)
+        continue;
+      let ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI; // sempre de pé
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.lineWidth = 3.5 * px;
+      ctx.strokeStyle = 'rgba(30,34,34,0.85)';
+      ctx.strokeText(o.t.name, 0, 0);
+      ctx.fillStyle = '#f1f0e8';
+      ctx.fillText(o.t.name, 0, 0);
+      ctx.restore();
+      names.add(o.t.name);
     }
+    ctx.restore();
   }
   if (relief && $('relief-mode').value === 'topo') drawContours(ctx, relief, zoom); // Draw upright markers after the world, above roofs and vehicles.
   if (mode !== 'interior') {

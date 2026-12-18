@@ -222,9 +222,19 @@ export function drawStops(g, stops, b, zoom) {
     g.textBaseline = 'middle';
     g.fillText('B', 0, 0);
     if (zoom >= 5) {
-      g.font = '2px sans-serif';
-      g.fillStyle = '#162a38';
-      g.fillText(s.name.slice(0, 40), 0, -2);
+      // Etiqueta com tamanho fixo na tela (~11 px), não em metros do mundo.
+      const px = 1 / zoom,
+        name = s.name.length > 32 ? s.name.slice(0, 31) + '…' : s.name;
+      g.font = `600 ${11 * px}px system-ui, sans-serif`;
+      const w = g.measureText(name).width + 10 * px,
+        h = 16 * px,
+        top = -0.8 - 4 * px - h;
+      g.fillStyle = 'rgba(18,32,30,0.82)';
+      g.beginPath();
+      g.roundRect(-w / 2, top, w, h, 5 * px);
+      g.fill();
+      g.fillStyle = '#e9f1ec';
+      g.fillText(name, 0, top + h / 2 + 0.5 * px);
     }
     g.restore();
   }
