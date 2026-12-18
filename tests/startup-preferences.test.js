@@ -1,1 +1,13 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {GameAudio} from '../src/game-audio.js';test('initial player volume and camera zoom match UI defaults',()=>{const html=readFileSync(new URL('../index.html',import.meta.url),'utf8'),game=readFileSync(new URL('../src/game2d.js',import.meta.url),'utf8');assert.equal(new GameAudio().volumes.player,.35);assert.match(html,/id="audio-player"[^>]*value="35"/);assert.match(game,/v=0,zoom=22,last=/);assert.match(html,/id="zoom-value">22\.0×/)});
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GameAudio } from '../src/game-audio.js';
+import { code, markup } from './source-text.js';
+
+test('initial player volume and camera zoom match UI defaults', () => {
+  const html = markup('index.html');
+  const game = code('src/game2d.js');
+  assert.equal(new GameAudio().volumes.player, 0.35);
+  assert.match(html, /id="audio-player"[^>]*value="35"/);
+  assert.ok(game.includes('v=0,zoom=22,last='));
+  assert.ok(html.includes('id="zoom-value">22.0×'));
+});

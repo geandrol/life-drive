@@ -1,1 +1,13 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';test('slideshow uses compositor opacity and map preparation yields',()=>{const g=readFileSync(new URL('../src/game2d.js',import.meta.url),'utf8'),h=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(g,/async function ingest/);assert.match(g,/await ingest\(data\)/);assert.match(g,/await yieldLoading/);assert.match(h,/animation:loading-cycle 25s/);assert.match(g,/i\*5-25/)})
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { code, markup } from './source-text.js';
+
+test('slideshow uses compositor opacity and map preparation yields', () => {
+  const g = code('src/game2d.js');
+  const h = markup('index.html');
+  assert.ok(g.includes('asyncfunctioningest'));
+  assert.ok(g.includes('awaitingest(data)'));
+  assert.ok(g.includes('awaityieldLoading'));
+  assert.ok(h.includes('animation:loading-cycle25s'));
+  assert.ok(g.includes('i*5-25'));
+});

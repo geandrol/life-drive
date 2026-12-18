@@ -8,13 +8,15 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "map:import": "node tools/import-guaianases.mjs",
-    "test": "node --test"
-  },
-  "dependencies": {
-    "@babylonjs/core": "^8.0.0"
+    "test": "node --test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "prettier": "^3.10.3",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "@babylonjs/core": "^8.0.0"
   }
 }
