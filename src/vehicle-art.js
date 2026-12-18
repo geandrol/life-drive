@@ -1,5 +1,6 @@
 // @ts-check
 import { paintVehicleDamage } from './vehicle-damage-art.js';
+import { carSprite, paintCar, tone } from './car-sprites.js';
 // Original top-down vector vehicles, dimensions in metres.
 export const models = {
   hatch: [3.8, 1.72, 0.28],
@@ -134,17 +135,7 @@ export function drawRoadVehicle(
   );
   if (tilt) g.scale(1 - Math.abs(tilt) * 0.55, 1);
   if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
-    rect(g, -L / 2, -0.13, L, 0.26, 0.12, '#172027');
-    rect(g, -L * 0.33, -W * 0.36, L * 0.65, W * 0.72, 0.18, color);
-    rect(g, -0.4, -0.24, 0.65, 0.48, 0.15, '#202b32');
-    g.fillStyle = '#4b555b';
-    g.fillRect(0.48, -0.42, 0.09, 0.84);
-    g.fillStyle = '#d7c6b6';
-    g.beginPath();
-    g.arc(0.08, 0, 0.24, 0, 7);
-    g.fill();
-    g.fillStyle = '#f3efce';
-    g.fillRect(L * 0.39, -0.13, 0.13, 0.26);
+    drawMoto(g, L, W, color, model);
     paintVehicleDamage(g, L, W, model, condition, time);
     pitchShade(g, L, W, tilt);
     g.restore();
@@ -157,55 +148,9 @@ export function drawRoadVehicle(
     g.restore();
     return;
   }
-  for (const xx of [-L * 0.31, L * 0.31])
-    for (const yy of [-W * 0.53, W * 0.37]) rect(g, xx - 0.34, yy, 0.68, W * 0.16, 0.07, '#141b20');
-  rect(g, -L / 2, -W / 2, L, W, R, '#1a242a');
-  const paint = g.createLinearGradient(0, -W / 2, 0, W / 2);
-  paint.addColorStop(0, color);
-  paint.addColorStop(0.48, color);
-  paint.addColorStop(1, '#53595d');
-  rect(g, -L / 2 + 0.055, -W / 2 + 0.055, L - 0.11, W - 0.11, R, paint);
-  const cabin =
-    model === 'van' || model === 'minivan'
-      ? [-0.36, 0.28]
-      : model === 'pickup'
-        ? [-0.08, 0.23]
-        : model === 'hatch' || model === 'wagon'
-          ? [-0.32, 0.24]
-          : [-0.22, 0.23];
-  const left = cabin[0] * L,
-    right = cabin[1] * L;
-  rect(g, left, -W * 0.42, right - left, W * 0.84, 0.16, '#253d4a');
-  rect(g, left + 0.18, -W * 0.35, right - left - 0.36, W * 0.7, 0.12, '#526c78');
-  rect(g, left + 0.28, -W * 0.34, Math.max(0.1, right - left - 0.56), W * 0.68, 0.1, color);
-  g.fillStyle = '#b5d0dc66';
-  g.fillRect(right - 0.24, -W * 0.35, 0.09, W * 0.7);
-  if (model === 'pickup') {
-    rect(g, -L * 0.46, -W * 0.37, L * 0.31, W * 0.74, 0.12, '#333b40');
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = '#646b70';
-      g.fillRect(-L * 0.44 + i * 0.28, -W * 0.3, 0.05, W * 0.6);
-    }
-  }
-  if (model === 'suv' || model === 'wagon' || model === 'van') {
-    g.fillStyle = '#c3c6c7';
-    g.fillRect(left + 0.25, -W * 0.36, right - left - 0.5, 0.055);
-    g.fillRect(left + 0.25, W * 0.3, right - left - 0.5, 0.055);
-  }
-  if (model === 'convertible') {
-    rect(g, left + 0.24, -W * 0.32, right - left - 0.48, W * 0.64, 0.12, '#30353a');
-    for (const yy of [-W * 0.24, W * 0.04])
-      rect(g, left + 0.35, yy, 0.48, W * 0.2, 0.07, '#b99b76');
-  }
-  if (model === 'sport') {
-    rect(g, -L * 0.46, -W * 0.44, 0.13, W * 0.88, 0.05, '#1c262e');
-  }
-  for (const s of [-1, 1]) {
-    rect(g, L * 0.43, s * W * 0.34 - 0.12, 0.19, 0.24, 0.04, '#fff3cb');
-    rect(g, -L * 0.49, s * W * 0.34 - 0.12, 0.12, 0.24, 0.035, '#c92e39');
-    rect(g, L * 0.13, s * W * 0.53 - 0.08, 0.23, 0.16, 0.045, color);
-  }
-  rect(g, -L * 0.49, -0.23, 0.08, 0.46, 0.02, '#e9e9de');
+  const sprite = carSprite(model, L, W, color);
+  if (sprite) g.drawImage(sprite.c, sprite.x, sprite.y, sprite.w, sprite.h);
+  else paintCar(g, model, L, W, color);
   paintVehicleDamage(g, L, W, model, condition, time);
   pitchShade(g, L, W, tilt);
   g.restore();
@@ -226,6 +171,75 @@ export function pitchShade(g, L, W, tilt) {
   grad.addColorStop(0.5, 'rgba(0,0,0,0)');
   grad.addColorStop(1, `rgba(255,250,235,${(0.36 * k).toFixed(3)})`);
   rect(g, -L / 2, -W / 2, L, W, 0.3, grad);
+}
+/**
+ * Moto vista de cima com piloto: pneus, tanque com brilho, banco, guidão com retrovisores,
+ * jaqueta e capacete com viseira.
+ * @param {CanvasRenderingContext2D} g
+ */
+function drawMoto(g, L, W, color, model) {
+  const scooter = model === 'scooter';
+  rect(g, L / 2 - 0.55, -0.09, 0.55, 0.18, 0.08, '#111619');
+  rect(g, -L / 2, -0.1, 0.6, 0.2, 0.09, '#111619');
+  g.fillStyle = '#3d4549';
+  g.fillRect(-L * 0.28, -0.05, L * 0.62, 0.1);
+  const body = g.createLinearGradient(0, -W * 0.38, 0, W * 0.38);
+  body.addColorStop(0, tone(color, -0.35));
+  body.addColorStop(0.45, tone(color, 0.25));
+  body.addColorStop(1, tone(color, -0.4));
+  if (scooter) rect(g, -L * 0.36, -W * 0.36, L * 0.78, W * 0.72, 0.2, body);
+  else {
+    rect(g, L * 0.02, -W * 0.3, L * 0.26, W * 0.6, 0.16, body); // tanque
+    rect(g, -L * 0.36, -W * 0.18, L * 0.22, W * 0.36, 0.08, body); // rabeta
+  }
+  rect(g, -L * 0.2, -W * 0.2, L * 0.26, W * 0.4, 0.1, '#1d2428'); // banco
+  g.fillStyle = 'rgba(255,255,255,0.35)';
+  g.fillRect(L * 0.06, -W * 0.12, L * 0.16, 0.04);
+  // guidão e retrovisores
+  g.strokeStyle = '#2b3337';
+  g.lineWidth = 0.06;
+  g.beginPath();
+  g.moveTo(L * 0.3, -W * 0.5);
+  g.lineTo(L * 0.34, 0);
+  g.lineTo(L * 0.3, W * 0.5);
+  g.stroke();
+  for (const sd of [-1, 1]) rect(g, L * 0.32, sd * W * 0.55 - 0.05, 0.08, 0.1, 0.03, '#9aa6ab');
+  rect(g, L / 2 - 0.12, -0.08, 0.1, 0.16, 0.04, '#fff3cb');
+  rect(g, -L / 2 + 0.02, -0.06, 0.06, 0.12, 0.03, '#d23a3d');
+  // piloto: ombros, braços e capacete
+  g.fillStyle = '#2c3540';
+  g.beginPath();
+  g.ellipse(-L * 0.05, 0, 0.17, W * 0.42, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#2c3540';
+  g.lineWidth = 0.09;
+  g.beginPath();
+  for (const sd of [-1, 1]) {
+    g.moveTo(-L * 0.02, sd * W * 0.32);
+    g.lineTo(L * 0.28, sd * W * 0.44);
+  }
+  g.stroke();
+  const helmet = g.createRadialGradient(0.02, -0.06, 0.02, 0, 0, 0.19);
+  helmet.addColorStop(0, tone(color, 0.45));
+  helmet.addColorStop(1, tone(color, -0.35));
+  g.fillStyle = helmet;
+  g.beginPath();
+  g.arc(0, 0, 0.17, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#151d22';
+  g.beginPath();
+  g.arc(0.03, 0, 0.13, -0.9, 0.9);
+  g.closePath();
+  g.fill();
+}
+/** Brilho de teto para ônibus e caminhões. */
+function roofSheen(g, x, y, w, h) {
+  const s = g.createLinearGradient(0, y, 0, y + h);
+  s.addColorStop(0, 'rgba(0,0,0,0.22)');
+  s.addColorStop(0.35, 'rgba(255,255,255,0.14)');
+  s.addColorStop(0.6, 'rgba(255,255,255,0.04)');
+  s.addColorStop(1, 'rgba(0,0,0,0.26)');
+  rect(g, x, y, w, h, 0.2, s);
 }
 export function drawUrbanBus(g, b) {
   const L = 11,
@@ -268,6 +282,7 @@ export function drawUrbanBus(g, b) {
     rect(g, 5.26, y, 0.17, 0.25, 0.04, '#fff2c2');
     rect(g, -5.45, y, 0.13, 0.25, 0.04, '#d33836');
   }
+  roofSheen(g, -L / 2, -W / 2, L, W);
   paintVehicleDamage(g, L, W, 'bus', b.condition, b.damageTime || 0);
   g.restore();
 }
@@ -332,6 +347,7 @@ function drawCargo(g, L, W, c, m) {
       }
     }
   }
+  roofSheen(g, -L / 2, -W / 2, L, W);
   if (m === 'semi') {
     g.fillStyle = '#30393f';
     g.fillRect(end - 0.06, -W * 0.45, 0.23, W * 0.9);

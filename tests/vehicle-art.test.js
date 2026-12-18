@@ -12,3 +12,15 @@ test('models have distinct dimensions and selection', () => {
   assert.equal(chooseModel(true, 0.9), 'scooter');
   assert.equal(chooseModel(false, 0), 'hatch');
 });
+import { tone, carShapes, carSprite } from '../src/car-sprites.js';
+test('acabamento dos carros: tons, proporções e cache', () => {
+  assert.equal(tone('#808080', 0), '#808080');
+  assert.equal(tone('#808080', 1), '#ffffff');
+  assert.equal(tone('#808080', -1), '#000000');
+  for (const [m, s] of Object.entries(carShapes)) {
+    assert.ok(models[m], m);
+    const [rg, rs, re, wf] = s.glass;
+    assert.ok(rg <= rs && rs < re && re < wf && wf < 1, m);
+  }
+  assert.equal(carSprite('sedan', 4.5, 1.8, '#356eab'), null, 'sem canvas no Node');
+});
