@@ -1,10 +1,12 @@
+import { WALK_OFFSET, SIDEWALK_WIDTH } from '../src/road-art.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sidewalk, walkingPaths } from '../src/pedestrians.js';
 const s = { p: [0, 0], q: [30, 0], w: 8, l: 0, t: { highway: 'residential' } };
-test('sidewalk is outside asphalt', () => {
-  assert.equal(sidewalk(s, 1).p[1], 4.55);
-  assert.equal(sidewalk(s, -1).p[1], -4.55);
+test('pedestrians walk in the middle of the sidewalk, outside the asphalt', () => {
+  assert.equal(sidewalk(s, 1).p[1], 4 + WALK_OFFSET);
+  assert.equal(sidewalk(s, -1).p[1], -(4 + WALK_OFFSET));
+  assert.ok(WALK_OFFSET > 0 && WALK_OFFSET < SIDEWALK_WIDTH);
 });
 test('no pedestrians on motorways or forbidden sidewalks', () => {
   assert.equal(

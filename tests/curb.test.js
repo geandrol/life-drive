@@ -82,3 +82,39 @@ test('scrape damage is a light, direct loss', () => {
   const almost = vehicleCondition({ health: 0.5 });
   assert.equal(scrapeDamage(almost, 2), 0.5);
 });
+
+test('surface: asphalt, then sidewalk, then open ground', async () => {
+  const { surfaceAt } = await import('../src/curb.js');
+  assert.equal(surfaceAt(50, 2, roads).kind, 'road');
+  assert.equal(surfaceAt(50, 3.5 + SIDEWALK_WIDTH / 2, roads).kind, 'sidewalk');
+  const grass = surfaceAt(50, 3.5 + SIDEWALK_WIDTH + 2, roads);
+  assert.equal(grass.kind, 'ground');
+  assert.equal(grass.s, null);
+  // rua sem calçada: depois do asfalto já é terreno
+  assert.equal(surfaceAt(50, 80 + 4, roads).kind, 'ground');
+  // asfalto de outra via conta como rua, mesmo vindo da grama
+  assert.equal(surfaceAt(50, 40 + 3, roads).s, highway);
+});
+
+test('the sidewalk is about two metres wide', () => {
+  assert.ok(SIDEWALK_WIDTH >= 1.8 && SIDEWALK_WIDTH <= 2.5);
+});
+
+test('surface changes: curb from the road scratches, the rest only jolts', async () => {
+  const { surfaceBump } = await import('../src/curb.js');
+  for (const to of ['sidewalk', 'ground']) {
+    const up = surfaceBump(10, 'road', to);
+    assert.ok(up.speed < 6 && up.damage > 0.5 && up.damage <= 2.5, to);
+  }
+  for (const [a, b] of [
+    ['sidewalk', 'ground'],
+    ['ground', 'sidewalk'],
+    ['ground', 'road'],
+    ['sidewalk', 'road'],
+  ]) {
+    const j = surfaceBump(10, a, b);
+    assert.equal(j.damage, 0, `${a}→${b}`);
+    assert.ok(j.speed < 10 && j.speed > 8);
+  }
+  assert.deepEqual(surfaceBump(10, 'ground', 'ground'), { speed: 10, damage: 0 });
+});

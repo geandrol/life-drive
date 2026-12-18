@@ -4,6 +4,10 @@ const hash = (n) => {
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
   return (n ^ (n >>> 16)) >>> 0;
 };
+/** Largura da calçada de cada lado da via, em metros. */
+export const SIDEWALK_WIDTH = 2;
+/** Distância da borda do asfalto até o caminho dos pedestres (meio da calçada). */
+export const WALK_OFFSET = SIDEWALK_WIDTH / 2;
 const major = (t) => /^(motorway|trunk|primary|secondary|tertiary)(_link)?$/.test(t.highway || '');
 export function roadStyle(o) {
   const t = o.t || {},
@@ -57,11 +61,18 @@ export function drawRoadBases(g, roads, textures, zoom, layer) {
   const cap = 'round';
   for (const o of roads) {
     const s = (o.roadStyle ??= roadStyle(o));
-    stroke(g, o.p, s.sidewalk ? '#777970' : '#555c56', o.w + (s.sidewalk ? 2.2 : 0.55), cap);
+    stroke(
+      g,
+      o.p,
+      s.sidewalk ? '#777970' : '#555c56',
+      o.w + (s.sidewalk ? 2 * SIDEWALK_WIDTH + 0.28 : 0.55),
+      cap,
+    );
   }
   for (const o of roads) {
     const s = o.roadStyle;
-    if (s.sidewalk) stroke(g, o.p, zoom >= 2 ? textures.roadSidewalk : '#c6c0ad', o.w + 1.92, cap);
+    if (s.sidewalk)
+      stroke(g, o.p, zoom >= 2 ? textures.roadSidewalk : '#c6c0ad', o.w + 2 * SIDEWALK_WIDTH, cap);
   }
   for (const o of roads) stroke(g, o.p, '#8b8d83', o.w + 0.24, cap);
   for (const o of roads) stroke(g, o.p, roadSurface(o, textures, zoom, o.roadStyle), o.w, cap);
