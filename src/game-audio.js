@@ -353,6 +353,19 @@ export class GameAudio {
       case 'horn':
         this.burst('vehicles', 0.4, 0.19, 380, 'triangle', 330);
         break;
+      case 'traffic-horn': {
+        // buzina de outro carro, mais baixa com a distância e com tom variado
+        const f = 300 + Math.random() * 160;
+        this.burst(
+          'vehicles',
+          0.25 + Math.random() * 0.3,
+          0.13 * Math.min(1, value || 0.5),
+          f + 60,
+          'triangle',
+          f,
+        );
+        break;
+      }
       case 'service':
         this.burst('effects', 0.18, 0.045, 940, 'triangle', 700);
         break;

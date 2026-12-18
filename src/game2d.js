@@ -70,7 +70,7 @@ import { cameraProjection, roofLift, drawBuildingWalls } from './camera-tilt.js'
 import { drawDamageMarker, damageMarker } from './damage-marker.js';
 import { damageStage, damageLabels } from './vehicle-damage-art.js';
 import { buildGPS, findGPS, mapClick, routeDistance, drawGPSRoute, drawRadar } from './gps.js';
-import { bindStick, contextAction, bindSecondary, secondaryAction } from './gamepad.js';
+import { bindStick, contextAction, bindSecondary, secondaryAction, bindHold } from './gamepad.js';
 import {
   createServiceZones,
   zoneAt,
@@ -1192,7 +1192,8 @@ function enterOther(veh, road, surf = 'road') {
  * motorista (ou piloto) desce pelo lado esquerdo e sai correndo.
  */
 function takeVehicle() {
-  const reach = (o) => pointHitsVehicle(x, y, o, 1.6);
+  // alcance de qualquer lado do veículo (calçada ou meio da rua)
+  const reach = (o) => pointHitsVehicle(x, y, o, 2.6);
   const left = abandoned.find(reach);
   if (left) {
     abandoned = abandoned.filter((o) => o !== left);
@@ -1207,14 +1208,16 @@ function takeVehicle() {
     say('Aproxime-se de um veículo · F para pegar');
     return;
   }
-  if (target.speed > 7) {
+  if (target.speed > 9) {
     say('Rápido demais para pegar');
     return;
   }
   traffic = traffic.filter((t) => t !== target);
   const [, W] = vehicleSize(target.model),
     ang = target.r.angle,
-    side = ang - Math.PI / 2,
+    // o motorista desce do lado em que o jogador está e sai correndo
+    toPlayer = -Math.sin(ang) * (x - target.x) + Math.cos(ang) * (y - target.y),
+    side = ang + (toPlayer >= 0 ? Math.PI / 2 : -Math.PI / 2),
     look = target.rider
       ? { ...personLook(Math.random), ...target.rider, color: target.rider.jacket }
       : personLook(Math.random);
@@ -1682,11 +1685,17 @@ function updateTraffic(dt) {
       ),
       ux = Math.cos(r.angle),
       uy = Math.sin(r.angle);
+    // Destravando: depois de muito tempo parado sem semáforo, passa devagar pelo bloqueio.
+    const squeezing = b.squeeze > 0;
+    let blocker = null;
     for (const t of allVehicles) {
       if (t === b || t.l !== b.l || Math.abs(t.x - b.x) > 45 || Math.abs(t.y - b.y) > 45) continue;
       const gap = followingGap(b, t);
-      if (Number.isFinite(gap)) target = Math.min(target, Math.max(0, (gap - 1.2) * 0.8));
+      if (!Number.isFinite(gap)) continue;
+      if (gap < 4 && (!blocker || gap < blocker.gap)) blocker = { t, gap };
+      if (!squeezing) target = Math.min(target, Math.max(0, (gap - 1.2) * 0.8));
     }
+    if (squeezing) target = Math.min(target, 2.5);
     const remaining = redSignalClearance(
         b,
         signalIndex ? nearby(signalIndex, b.x, b.y, 45) : signals.heads,
@@ -1727,8 +1736,10 @@ function updateTraffic(dt) {
     }
     b.d = Math.min(b.d, b.r.len);
     pos(b);
+    unstick(b, dt, red, blocker);
     if (
       !b.dead &&
+      !squeezing &&
       movingCollision(
         old,
         b,
@@ -1740,6 +1751,51 @@ function updateTraffic(dt) {
     }
   }
   traffic = traffic.filter((b) => !b.dead);
+}
+/**
+ * Trânsito travado: quem está parado atrás de outro veículo buzina; depois de 5 s tenta
+ * outro caminho; depois de 9 s passa devagar pelo bloqueio (destrava cruzamentos
+ * empatados); longe da vista, some depois de 20 s e o trânsito repõe.
+ */
+let lastTrafficHorn = 0;
+function unstick(b, dt, red, blocker) {
+  if (b.squeeze > 0) b.squeeze -= dt;
+  if (red || b.speed > 0.4) {
+    b.stuck = 0;
+    b.rerouted = false;
+    return;
+  }
+  b.stuck = (b.stuck || 0) + dt;
+  const now = performance.now() / 1000;
+  if (
+    blocker &&
+    !b.bus &&
+    b.model !== 'bike' &&
+    b.stuck > 2.5 &&
+    now - lastTrafficHorn > 0.9 &&
+    Math.random() < dt * 0.6
+  ) {
+    const d = Math.hypot(b.x - x, b.y - y);
+    if (d < 70) {
+      lastTrafficHorn = now;
+      audio.event('traffic-horn', Math.max(0.15, 1 - d / 70));
+    }
+  }
+  if (b.stuck > 5 && !b.rerouted) {
+    const opts = (outgoing.get(b.r.to) || []).filter(
+      (n) => n.to !== b.r.from && n !== b.nextArc && modelAllowed(b.model, n.s),
+    );
+    if (opts.length) b.nextArc = opts[(Math.random() * opts.length) | 0];
+    b.rerouted = true;
+  }
+  // nunca atravessa o jogador nem pedestres: aí só buzina
+  const aiBlock = !blocker || blocker.t.r || blocker.t.route,
+    playerNear = mode !== 'ride' && mode !== 'interior' && Math.hypot(b.x - x, b.y - y) < 7;
+  if (b.stuck > 9 && !(b.squeeze > 0) && aiBlock && !playerNear) {
+    b.squeeze = 2.5;
+    b.stuck = 5;
+  }
+  if (b.stuck > 20 && Math.hypot(b.x - x, b.y - y) > 80) b.dead = true;
 }
 function path(g, o, close = false) {
   g.beginPath();
@@ -2924,7 +2980,8 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
 const clearStick = bindStick($('stick'), $('stick-knob'), (v) => {
   stick = v;
 });
-let padBrake = false;
+let padBrake = false,
+  padGas = false;
 const clearSecondary = bindSecondary(
   $('pad-b'),
   () => mode,
@@ -2939,6 +2996,7 @@ function clearInputs() {
   keys.clear();
   clearStick();
   clearSecondary();
+  padGas = false;
 }
 function syncControls() {
   const hidden = menuOpen || loading || !!mapView || settingsOpen || !$('show-controls').checked;
@@ -3102,11 +3160,13 @@ function updateControls(dt) {
   };
   $('action-label').textContent = labels[actionState()];
   const brakeMode = secondaryAction(mode) === 'brake';
-  $('b-label').textContent = brakeMode ? 'Freio' : 'Cancelar';
   $('pad-b').setAttribute('aria-label', brakeMode ? 'B · Segure para frear' : 'B · Cancelar');
   if (!brakeMode && padBrake) clearSecondary();
   $('run').hidden = mode !== 'walk' && mode !== 'interior';
   $('pad-y').disabled = mode === 'ride' || mode === 'interior';
+  $('x-label').textContent = mode === 'drive' ? 'Acelerar' : 'Interagir';
+  $('b-label').textContent = brakeMode ? 'Freio · Ré' : 'Cancelar';
+  if (mode !== 'drive' && padGas) padGas = false;
 }
 $('settings-open').onclick = () => setSettings(!settingsOpen);
 $('settings-close').onclick = () => setSettings(false);
@@ -3117,8 +3177,17 @@ $('show-controls').onchange = () => {
 $('control-opacity').oninput = (e) =>
   document.body.style.setProperty('--pad-opacity', Number(e.target.value) / 100);
 $('pad-a').onclick = primaryAction;
-$('pad-x').onclick = () => {
-  if (!mapView && !settingsOpen) interact();
+// X: dirigindo, segure para acelerar; a pé, interage.
+bindHold(
+  $('pad-x'),
+  () => mode === 'drive' && !mapView && !settingsOpen,
+  (held) => {
+    padGas = held;
+  },
+);
+$('pad-x').onclick = (e) => {
+  if (mode === 'drive' || mapView || settingsOpen) return e.preventDefault();
+  interact();
 };
 $('pad-y').onclick = () => {
   if (!mapView && !settingsOpen) toggleCar();
@@ -3255,7 +3324,10 @@ function frame(now) {
           -1,
           Math.min(
             1,
-            Number(pressed('ArrowUp', 'KeyW')) - Number(pressed('ArrowDown', 'KeyS')) - stick.y,
+            // no toque: X acelera; o analógico só esterça
+            Number(pressed('ArrowUp', 'KeyW')) -
+              Number(pressed('ArrowDown', 'KeyS')) +
+              Number(padGas),
           ),
         ),
         steer = Math.max(
@@ -3265,10 +3337,16 @@ function frame(now) {
             Number(pressed('ArrowRight', 'KeyD')) - Number(pressed('ArrowLeft', 'KeyA')) + stick.x,
           ),
         );
-      if (fuel.liters <= 0.00001) throttle = 0;
+      // B: freia; parado (ou já de ré) e ainda segurando B, engata a ré
+      let braking = pressed('Space') || padBrake;
+      if (padBrake && !padGas && v <= 0.4) {
+        throttle = -1;
+        braking = false;
+      }
+      if (fuel.liters <= 0.00001 && pv.model !== 'bike') throttle = 0;
       throttle *= powerFactor(condition);
       audioThrottle = throttle;
-      v = playerSpeed(v, throttle, pressed('Space') || padBrake, dt, roadSlope, handling(pv.model));
+      v = playerSpeed(v, throttle, braking, dt, roadSlope, handling(pv.model));
       a +=
         steer *
         (Math.abs(v) < 0.3 ? 1 : Math.min(1, Math.abs(v) / 3) * Math.sign(v)) *
