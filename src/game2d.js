@@ -80,6 +80,7 @@ import {
 import {
   vehicleCondition,
   impactDamage,
+  scrapeDamage,
   powerFactor,
   repairVehicle,
   impactZone,
@@ -115,6 +116,7 @@ import {
   vehicleGap,
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
+import { sidewalkAt, curbBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import {
@@ -231,7 +233,8 @@ let streetProps = [],
 let serviceZones = [],
   condition = vehicleCondition(),
   repairing = false,
-  lastImpact = -Infinity;
+  lastImpact = -Infinity,
+  onSidewalk = false;
 let fuel = fuelState(),
   refueling = false,
   fuelSaveClock = 0,
@@ -713,6 +716,22 @@ function crash(
     saveFuel();
   }
 }
+/** Movimento para a calçada: a via da calçada, 'blocked' (prédio ou pedestre) ou null. */
+function curbMove(X, Y) {
+  const level = current?.l ?? 0;
+  if (level !== 0) return null;
+  const list = [];
+  for (let i = -1; i <= 1; i++)
+    for (let k = -1; k <= 1; k++)
+      list.push(...(grid.get(Math.floor(X / 40) + i + ',' + (Math.floor(Y / 40) + k)) || []));
+  const hit = sidewalkAt(X, Y, new Set(list), level);
+  if (!hit) return null;
+  const nearBuilding = (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
+    (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
+  );
+  if (nearBuilding || pedestrianInTheWay(X, Y, people.people, level)) return 'blocked';
+  return hit;
+}
 function stopRefuel(message) {
   if (!refueling) return;
   refueling = false;
@@ -812,6 +831,7 @@ function reset() {
   walkPhase = 0;
   walkMoving = false;
   current = spawn;
+  onSidewalk = false;
   x = (spawn.p[0] + spawn.q[0]) / 2;
   y = (spawn.p[1] + spawn.q[1]) / 2;
   a =
@@ -2575,6 +2595,8 @@ function frame(now) {
         oldY = y,
         roadSlope = grade(terrain, x, y, a, current?.l || 0);
       const oldAngle = a;
+      let curb = null;
+      if (onSidewalk) v = sidewalkDrag(v, dt);
       let throttle = Math.max(
           -1,
           Math.min(
@@ -2622,6 +2644,31 @@ function frame(now) {
         x = X;
         y = Y;
         current = n.s;
+        if (onSidewalk) {
+          onSidewalk = false;
+          v = curbBump(v, false).speed;
+          audio.event('curb', 0.5);
+        }
+      } else if ((curb = curbMove(X, Y))) {
+        // Calçada: pode subir, com solavanco; prédios e pedestres continuam bloqueando.
+        if (curb === 'blocked') v = 0;
+        else {
+          x = X;
+          y = Y;
+          current = curb.s;
+          if (!onSidewalk) {
+            onSidewalk = true;
+            const bump = curbBump(v, true);
+            v = bump.speed;
+            audio.event('curb', Math.abs(v));
+            if (bump.damage > 0 && now - lastImpact > 900) {
+              scrapeDamage(condition, bump.damage, 'front');
+              lastImpact = now;
+              say('Subiu na calçada · condição ' + Math.round(condition.health) + '%');
+              saveFuel();
+            }
+          }
+        }
       } else {
         let nx = nearest(X, y, current, x, y),
           ny = nearest(x, Y, current, x, y);

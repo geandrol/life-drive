@@ -26,6 +26,20 @@ export function impactDamage(state, speed, zone = 'front') {
   state.hits[k] = Math.min(100, (state.hits[k] || 0) + loss);
   return loss;
 }
+/**
+ * Dano leve e direto (arranhão), sem a curva de impacto das colisões.
+ * @param {any} state
+ * @param {number} amount pontos de condição
+ * @param {string} [zone]
+ */
+export function scrapeDamage(state, amount, zone = 'front') {
+  const loss = Math.min(state.health, Math.max(0, amount));
+  state.health = Math.max(0, state.health - loss);
+  if (!state.hits) state.hits = { front: 0, rear: 0, left: 0, right: 0 };
+  const k = hitZones.includes(zone) ? zone : 'front';
+  state.hits[k] = Math.min(100, (state.hits[k] || 0) + loss);
+  return loss;
+}
 export function powerFactor(state) {
   return state.health <= 0 ? 0 : 0.25 + (0.75 * state.health) / 100;
 }
