@@ -17,9 +17,11 @@ export function impactZone(angle, dx, dy) {
     v = -dx * Math.sin(angle) + dy * Math.cos(angle);
   return Math.abs(u) >= Math.abs(v) ? (u >= 0 ? 'front' : 'rear') : v >= 0 ? 'right' : 'left';
 }
+// Colisões tiram bem menos condição (antes 0,18): uma batida a 50 km/h custa ~10 %.
+export const IMPACT_FACTOR = 0.07;
 export function impactDamage(state, speed, zone = 'front') {
   const d = Math.max(0, Math.abs(speed) - 1.8);
-  const loss = Math.min(state.health, d * d * 0.18);
+  const loss = Math.min(state.health, d * d * IMPACT_FACTOR);
   state.health = Math.max(0, state.health - loss);
   if (!state.hits) state.hits = { front: 0, rear: 0, left: 0, right: 0 };
   const k = hitZones.includes(zone) ? zone : 'front';
@@ -40,8 +42,9 @@ export function scrapeDamage(state, amount, zone = 'front') {
   state.hits[k] = Math.min(100, (state.hits[k] || 0) + loss);
   return loss;
 }
+/** Potência conforme a condição: o carro avariado perde pouca força e só para quando zera. */
 export function powerFactor(state) {
-  return state.health <= 0 ? 0 : 0.25 + (0.75 * state.health) / 100;
+  return state.health <= 0 ? 0 : 0.6 + (0.4 * state.health) / 100;
 }
 export function repairVehicle(state, dt) {
   const before = 100 - state.health;

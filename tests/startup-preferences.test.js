@@ -8,6 +8,6 @@ test('initial player volume and camera zoom match UI defaults', () => {
   const game = code('src/game2d.js');
   assert.equal(new GameAudio().volumes.player, 0.35);
   assert.match(html, /id="audio-player"[^>]*value="35"/);
-  assert.ok(game.includes('v=0,zoom=22,last='));
-  assert.ok(html.includes('id="zoom-value">22.0×'));
+  assert.ok(game.includes('v=0,zoom=14,last='));
+  assert.ok(html.includes('id="zoom-value">14.0×'));
 });
