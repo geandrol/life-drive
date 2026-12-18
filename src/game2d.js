@@ -35,6 +35,8 @@ import {
   drawWetRoad,
   drawWetReflection,
   paintWeather,
+  SEASON_NAMES,
+  seasonOfDate,
 } from './weather.js';
 import {
   gameHour,
@@ -153,6 +155,7 @@ import {
   pickRoadAlong,
   matchBusRoad,
   coveredByDeck,
+  joinDrawLayer,
   lanePosition,
   roadJoinPatches,
   laneOffset,
@@ -1520,7 +1523,7 @@ function render() {
   let visible = [...seen];
   worldSky = skyAt(gameHour(dayTime, $('day-night-mode').value));
   $('game-clock').textContent = '🕒 ' + clockText(worldSky.hour) + ' · ' + worldSky.period;
-  $('weather-hud').textContent = WEATHER_NAMES[weather.kind];
+  $('weather-hud').textContent = WEATHER_NAMES[weather.kind] + ' · ' + SEASON_NAMES[weather.season];
   const lighting = mode !== 'interior' && $('detailed-lighting').checked,
     light = worldSky.light;
   if (zoom >= 2) {
@@ -1628,6 +1631,16 @@ function render() {
       );
   }
   const underDeck = (X, Y, L) => coveredByDeck(X, Y, L, streetRoadsAt(X, Y));
+  // Camada de desenho dos veículos: sobe para a camada da ponte perto das emendas.
+  const drawLevel = (X, Y, L, half = 2.3) =>
+    joinIndex ? joinDrawLayer(X, Y, L, nearby(joinIndex, X, Y, 25), half) : L;
+  const playerLevel = drawLevel(x, y, current?.l || 0),
+    parkedLevel = parked ? drawLevel(parked.x, parked.y, parked.road?.l || 0) : 0;
+  for (const t of [...official.buses, ...traffic])
+    t.drawL =
+      t.x >= b[0] - 12 && t.x <= b[2] + 12 && t.y >= b[1] - 12 && t.y <= b[3] + 12
+        ? drawLevel(t.x, t.y, t.l, t.bus ? 5.5 : 2.3)
+        : t.l;
   for (const l of layers) {
     let rr = visible.filter((o) => o.kind === 'road' && o.l === l);
     if (l > 0) {
@@ -1763,7 +1776,7 @@ function render() {
     drawPeople(ctx, people, l, b, zoom);
     for (const t of official.buses)
       if (
-        t.l === l &&
+        t.drawL === l &&
         t.x >= b[0] - 12 &&
         t.x <= b[2] + 12 &&
         t.y >= b[1] - 12 &&
@@ -1775,16 +1788,16 @@ function render() {
         if (!underDeck(t.x, t.y, t.l)) drawLine(ctx, t, zoom);
       }
     for (const t of traffic)
-      if (t.l === l) {
+      if (t.drawL === l) {
         if (t.bus) {
           t.damageTime = simTime;
           if (lighting) drawObjectShadow(ctx, t.x, t.y, t.r.angle, 11, 2.6, 3.1, light);
           drawBus(ctx, t);
         } else drawVehicle(t.x, t.y, t.r.angle, t.color, t.moto, false, t.model, t.condition);
       }
-    if (mode === 'drive' && (current?.l || 0) === l)
+    if (mode === 'drive' && playerLevel === l)
       drawVehicle(x, y, a, '#e4b92f', false, true, 'sedan', condition);
-    if (parked && (parked.road?.l || 0) === l)
+    if (parked && parkedLevel === l)
       drawVehicle(parked.x, parked.y, parked.a, '#e4b92f', false, false, 'sedan', condition);
     if ((mode === 'walk' || mode === 'interior') && l === 0) {
       if (lighting) drawObjectShadow(ctx, x, y, a, 0.75, 0.55, 1.65, light);
@@ -2466,6 +2479,8 @@ onFullscreenChange(document, () => {
   $('fullscreen').title = on ? 'Sair da tela cheia' : 'Tela cheia';
   updateRadarRect();
 });
+// O calendário do jogo começa na estação real de São Paulo no dia em que a página abriu.
+const startSeason = seasonOfDate(new Date());
 const pressed = (...k) => k.some((i) => keys.has(i));
 const radio = new VehicleRadio(new Audio(), (s) => {
   $('radio-station').textContent = s.name;
@@ -2528,7 +2543,11 @@ function frame(now) {
       saveHousing();
       say('Aluguel vencido · contrato encerrado');
     }
-    stepWeather(weather, dt, $('weather-mode').value);
+    stepWeather(weather, dt, $('weather-mode').value, {
+      seconds: dayTime,
+      season: $('season-mode').value === 'auto' ? undefined : $('season-mode').value,
+      startSeason,
+    });
     updateTraffic(dt);
     if (mode === 'interior') {
       stepInterior(dt);
