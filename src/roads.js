@@ -267,8 +267,37 @@ export function roadJoinPatches(segments) {
           p: [point(b, bl), a.p, point(a, al)],
           w: Math.min(a.r.w, b.r.w),
           l: a.r.l,
+          from: b.r.l,
+          wUp: a.r.w,
           t: a.r.t,
         });
+      }
+  }
+  return out;
+}
+
+/**
+ * Camada em que um veículo deve ser desenhado. Na emenda entre uma via e outra mais alta
+ * (rampa ou ponte), o asfalto da via de cima e o remendo da emenda avançam alguns metros
+ * sobre a via de baixo; um veículo ali, ainda na camada de baixo, ficaria coberto. Então,
+ * perto de uma emenda que sai da camada dele, o veículo sobe para a camada da emenda.
+ * Só vale para emendas ligadas à camada do próprio veículo: quem passa por baixo de uma
+ * ponte continua embaixo.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} level camada da via em que o veículo está
+ * @param {Iterable<any>} joins emendas próximas (roadJoinPatches)
+ * @param {number} [halfLength] metade do comprimento do veículo
+ */
+export function joinDrawLayer(x, y, level, joins, halfLength = 2.3) {
+  let out = level;
+  for (const j of joins) {
+    if (j.from !== level || j.l <= out) continue;
+    const reach = Math.max(j.w, j.wUp ?? j.w) / 2 + halfLength + 0.5;
+    for (let i = 1; i < j.p.length; i++)
+      if (projection(x, y, { p: j.p[i - 1], q: j.p[i] }).distance <= reach) {
+        out = j.l;
+        break;
       }
   }
   return out;
