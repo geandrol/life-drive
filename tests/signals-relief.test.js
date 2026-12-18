@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { phase, collectSignals, syncJunctions } from '../src/signals.js';
 import { canCross } from '../src/pedestrians.js';
-import { chevrons, inclineLevel, buildSlopeMarks } from '../src/slope-marks.js';
+import { inclineLevel, terrainZoom } from '../src/incline.js';
+import { pitchShade } from '../src/vehicle-art.js';
 
 const road = (id, p, q, nodes, t = { highway: 'secondary' }) => ({
   id,
@@ -108,32 +109,30 @@ test('semáforo de rua da divisa vale mesmo poucos metros fora do distrito', () 
   assert.equal(s.lights.size, 1);
 });
 
-test('setas de ladeira seguem a inclinação e apontam para o alto', () => {
-  assert.equal(chevrons(0.05), 0);
-  assert.equal(chevrons(-0.09), 1);
-  assert.equal(chevrons(0.13), 2);
-  assert.equal(chevrons(0.2), 3);
+test('ladeira: indicador do painel, zoom da câmera e carro inclinado', () => {
   assert.equal(inclineLevel(0.01), 'flat');
   assert.equal(inclineLevel(-0.05), 'mild');
   assert.equal(inclineLevel(0.1), 'steep');
   assert.equal(inclineLevel(0.15), 'very');
-  // Rampa de 10 % subindo para leste (x crescente).
-  const terrain = { x0: -100, y0: -100, step: 10, width: 41, height: 41, values: [] };
-  for (let j = 0; j < 41; j++) for (let i = 0; i < 41; i++) terrain.values.push(800 + i);
-  const marks = buildSlopeMarks(
-    [
-      road(1, [100, 0], [0, 0], [1, 2], { highway: 'residential' }),
-      road(2, [0, 50], [100, 50], [3, 4], { highway: 'service', service: 'driveway' }),
-    ],
-    terrain,
-  );
-  assert.ok(marks.length > 3);
-  assert.ok(
-    marks.every((m) => m.n === 1 && Math.cos(m.angle) > 0.99),
-    'para leste, morro acima',
-  );
-  assert.ok(
-    marks.every((m) => m.y === 0),
-    'acessos de serviço sem setas',
-  );
+  assert.equal(terrainZoom(800, 800), 1);
+  assert.ok(terrainZoom(810, 800) > 1.1, 'subindo, o chão se aproxima');
+  assert.ok(terrainZoom(790, 800) < 0.9, 'descendo, a câmera se afasta');
+  assert.equal(terrainZoom(1000, 800), 1.16);
+  // Na subida a frente do carro fica clara e a traseira escura.
+  const stops = [];
+  const g = {
+    createLinearGradient: (x0, y0, x1) => ({
+      x0,
+      x1,
+      addColorStop: (o, c) => stops.push([o, c]),
+    }),
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+  };
+  pitchShade(g, 4, 2, 0.15);
+  assert.ok(stops[0][1].startsWith('rgba(10') && stops[2][1].startsWith('rgba(255'));
+  stops.length = 0;
+  pitchShade(g, 4, 2, 0.01);
+  assert.equal(stops.length, 0, 'plano: sem sombreamento');
 });

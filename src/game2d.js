@@ -128,7 +128,7 @@ import {
 } from './storefront.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
-import { buildSlopeMarks, drawSlopeMarks, inclineLevel } from './slope-marks.js';
+import { inclineLevel, terrainZoom } from './incline.js';
 import {
   makeTerrain,
   altitude,
@@ -222,7 +222,11 @@ const audio = new GameAudio();
 let audioThrottle = 0;
 let terrain = null,
   relief = null,
-  slopeIndex = null;
+  playerPitch = 0,
+  altRef = null,
+  altZoom = 1,
+  altClock = 0,
+  altLast = [0, 0];
 let ride = null,
   requested = false,
   lastRideStop = null,
@@ -620,19 +624,16 @@ async function load() {
     await loadingStage(65, 'Preparando relevo');
     terrain = null;
     relief = null;
-    slopeIndex = null;
     try {
       const e = await fetch('/maps/elevation.json');
       if (!e.ok) throw Error('Sem relevo');
       terrain = makeTerrain(await e.json());
       relief = buildRelief(terrain);
-      slopeIndex = pointIndex(buildSlopeMarks(segments, terrain), (m) => [m.x, m.y], 128);
       makeMini();
       $('status').textContent += ' · Relevo ' + terrain.source + ' (' + terrain.step + ' m)';
     } catch (e) {
       terrain = null;
       relief = null;
-      slopeIndex = null;
       makeMini();
       $('status').textContent += ' · Relevo indisponível: ' + e.message;
     }
@@ -1535,7 +1536,20 @@ function makeMini() {
   g.stroke();
   mini = { m, b, scale };
 }
-function drawVehicle(X, Y, angle, color, moto = false, player = false, model, state = null) {
+function drawVehicle(
+  X,
+  Y,
+  angle,
+  color,
+  moto = false,
+  player = false,
+  model,
+  state = null,
+  layer = 0,
+) {
+  // Ladeira: o carro se inclina para cima ou para baixo conforme o relevo no sentido em que anda.
+  const pitch =
+    mode === 'interior' ? 0 : player ? playerPitch : (grade(terrain, X, Y, angle, layer) ?? 0);
   if (mode !== 'interior' && $('detailed-lighting').checked) {
     const [L, W] = vehicleSize(model || (moto ? 'moto' : 'sedan'));
     drawObjectShadow(ctx, X, Y, angle, L, W, moto ? 1.1 : L > 5.5 ? 2.8 : 1.35, worldSky.light);
@@ -1551,6 +1565,7 @@ function drawVehicle(X, Y, angle, color, moto = false, player = false, model, st
     zoom,
     state,
     simTime,
+    pitch,
   );
 }
 let shadowCanvas = null;
@@ -1588,7 +1603,43 @@ function drawWorldShadows(g, visible, projection, W, H, dpr, x, y, zoom, light) 
   g.drawImage(shadowCanvas, 0, 0, W, H);
   g.restore();
 }
+/**
+ * Câmera que acompanha o relevo: a câmera fica a uma altura que segue o terreno devagar, então
+ * numa subida o chão se aproxima (a imagem aproxima) e numa descida se afasta. No alto do morro
+ * ou no fundo do vale ela volta ao normal aos poucos.
+ */
+function followTerrain() {
+  const now = performance.now() / 1000,
+    dt = Math.min(0.1, altClock ? now - altClock : 0);
+  altClock = now;
+  const level = mode === 'drive' ? current?.l || 0 : 0,
+    elev = mode === 'drive' || mode === 'walk' ? altitude(terrain, x, y) : null;
+  const pitchNow = mode === 'drive' ? (grade(terrain, x, y, a, level) ?? 0) : 0;
+  playerPitch += (pitchNow - playerPitch) * Math.min(1, dt * 4);
+  let target = 1;
+  if (elev !== null && level === 0 && $('relief-mode').value !== 'off') {
+    // Teleporte, troca de modo ou início: a referência recomeça no chão atual, sem salto de zoom.
+    if (altRef === null || Math.hypot(x - altLast[0], y - altLast[1]) > 60) {
+      altRef = elev;
+      altZoom = 1;
+    }
+    altRef += (elev - altRef) * Math.min(1, dt / 9);
+    target = terrainZoom(elev, altRef);
+  } else altRef = null;
+  altZoom += (target - altZoom) * Math.min(1, dt * 1.5);
+  altLast = [x, y];
+}
 function render() {
+  followTerrain();
+  const base = zoom;
+  if (!mapView && mode !== 'interior') zoom = base * altZoom;
+  try {
+    renderFrame();
+  } finally {
+    zoom = base;
+  }
+}
+function renderFrame() {
   let W = c.clientWidth,
     H = c.clientHeight,
     dpr = pixelRatio(devicePixelRatio, $('graphics-quality').value, adaptiveDpr);
@@ -1885,24 +1936,6 @@ function render() {
         }
       }
     }
-    // Ladeiras: setas no asfalto apontando para o alto (a partir de 8 % de inclinação).
-    if (
-      l === 0 &&
-      slopeIndex &&
-      zoom >= 3.5 &&
-      mode !== 'interior' &&
-      $('relief-mode').value !== 'off'
-    )
-      drawSlopeMarks(
-        ctx,
-        nearby(
-          slopeIndex,
-          (b[0] + b[2]) / 2,
-          (b[1] + b[3]) / 2,
-          Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 10,
-        ),
-        b,
-      );
     if (l === 0) {
       if (lighting && light.alpha > 0.005) {
         drawWorldShadows(ctx, visible, projection, W, H, dpr, x, y, zoom, light);
@@ -1995,12 +2028,22 @@ function render() {
           t.damageTime = simTime;
           if (lighting) drawObjectShadow(ctx, t.x, t.y, t.r.angle, 11, 2.6, 3.1, light);
           drawBus(ctx, t);
-        } else drawVehicle(t.x, t.y, t.r.angle, t.color, t.moto, false, t.model, t.condition);
+        } else drawVehicle(t.x, t.y, t.r.angle, t.color, t.moto, false, t.model, t.condition, t.l);
       }
     if (mode === 'drive' && playerLevel === l)
-      drawVehicle(x, y, a, '#e4b92f', false, true, 'sedan', condition);
+      drawVehicle(x, y, a, '#e4b92f', false, true, 'sedan', condition, current?.l || 0);
     if (parked && parkedLevel === l)
-      drawVehicle(parked.x, parked.y, parked.a, '#e4b92f', false, false, 'sedan', condition);
+      drawVehicle(
+        parked.x,
+        parked.y,
+        parked.a,
+        '#e4b92f',
+        false,
+        false,
+        'sedan',
+        condition,
+        parked.road?.l || 0,
+      );
     if ((mode === 'walk' || mode === 'interior') && l === 0) {
       if (lighting) drawObjectShadow(ctx, x, y, a, 0.75, 0.55, 1.65, light);
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
