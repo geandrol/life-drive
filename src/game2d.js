@@ -117,7 +117,14 @@ import {
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
 import { sidewalkAt, curbBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
-import { storeStyle, drawStorefront, drawRoofMark } from './storefront.js';
+import {
+  storeStyle,
+  frontGeometry,
+  drawStorefront,
+  drawOutdoorTables,
+  drawRoofMark,
+  isOpen,
+} from './storefront.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import {
@@ -133,6 +140,8 @@ import {
   walkingPaths,
   buildWalkGraph,
   makePeople,
+  updateIdlers,
+  crowdFactor,
   updatePeople,
   drawPeople,
   pedestrianLimit,
@@ -731,7 +740,8 @@ function curbMove(X, Y) {
   const nearBuilding = (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
     (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
   );
-  if (nearBuilding || pedestrianInTheWay(X, Y, people.people, level)) return 'blocked';
+  if (nearBuilding || pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
+    return 'blocked';
   return hit;
 }
 function stopRefuel(message) {
@@ -1260,10 +1270,18 @@ function updateTraffic(dt) {
     [...official.stops, ...stations],
     [...traffic, ...official.buses, ...obstacles()],
     boundary.inside,
-    Number($('ped-density').value),
+    Math.round(Number($('ped-density').value) * crowdFactor(worldSky.hour, weather.rain)),
     simTime,
     terrain,
   );
+  if (Number($('ped-density').value) > 0)
+    updateIdlers(people, places, x, y, worldSky.hour, weather.rain, (place) => {
+      const look = storeStyle(place),
+        b = place.interior.building;
+      b.front ??= frontGeometry(b, place.interior.door, look);
+      return { open: isOpen(look, worldSky.hour), front: b.front };
+    });
+  else people.idle = [];
   stepOfficial(
     official,
     dt,
@@ -1645,11 +1663,16 @@ function render() {
     // Toldos e mesinhas ficam sobre a calçada: são desenhados depois das ruas (abaixo).
     // Câmera inclinada: em fachada virada para baixo da tela (visível) o toldo fica a meia
     // altura da parede; em fachada virada para cima, na borda do telhado deslocado.
-    if (o.interiorPlace?.interior?.door && detailed)
-      storefronts.push({
-        o,
-        lift: lift * (o.interiorPlace.interior.door.n[1] < 0 ? 1 : 0.5),
-      });
+    if (o.interiorPlace?.interior?.door && detailed) {
+      const look = storeStyle(o.interiorPlace);
+      o.front ??= frontGeometry(o, o.interiorPlace.interior.door, look);
+      if (o.front)
+        storefronts.push({
+          o,
+          look,
+          lift: lift * (o.interiorPlace.interior.door.n[1] < 0 ? 1 : 0.5),
+        });
+    }
     if (o.interiorPlace && zoom >= 2.5) doors.push(o.interiorPlace);
   }
   const underDeck = (X, Y, L) => coveredByDeck(X, Y, L, streetRoadsAt(X, Y));
@@ -1795,7 +1818,26 @@ function render() {
     for (const o of visible.filter((o) => o.kind === 'rail' && o.l === l))
       drawTrack(ctx, o, zoom, textures.ballast);
     drawTrains(ctx, trains, l, b);
-    drawPeople(ctx, people, l, b, zoom);
+    if (l === 0) {
+      // Fachadas sobre a calçada: mesinhas no chão e toldos (elevados pela câmera inclinada),
+      // depois das ruas e antes de pessoas e veículos, para ninguém sumir debaixo do toldo.
+      for (const { o, look } of storefronts)
+        drawOutdoorTables(
+          ctx,
+          o.front,
+          look,
+          zoom,
+          Number(o.id) || 0,
+          weather.rain > 0.3 || !isOpen(look, worldSky.hour),
+        );
+      for (const { o, look, lift } of storefronts) {
+        ctx.save();
+        ctx.translate(0, -lift);
+        drawStorefront(ctx, o.front, look, zoom);
+        ctx.restore();
+      }
+    }
+    drawPeople(ctx, people, l, b, zoom, weather.rain);
     for (const t of official.buses)
       if (
         t.drawL === l &&
@@ -1825,19 +1867,6 @@ function render() {
       if (lighting) drawObjectShadow(ctx, x, y, a, 0.75, 0.55, 1.65, light);
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
     }
-  }
-  for (const { o, lift } of storefronts) {
-    ctx.save();
-    ctx.translate(0, -lift);
-    drawStorefront(
-      ctx,
-      o,
-      o.interiorPlace.interior.door,
-      storeStyle(o.interiorPlace),
-      zoom,
-      Number(o.id) || 0,
-    );
-    ctx.restore();
   }
   // Etiquetas de entrada por cima dos toldos.
   for (const place of doors)

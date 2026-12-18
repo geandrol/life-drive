@@ -426,33 +426,88 @@ function nearestEdge(poly, pt) {
   return best;
 }
 
+/** Horário de funcionamento por layout de interior: [abre, fecha] (fecha > 24 = madrugada). */
+const HOURS = {
+  bakery: [6, 21],
+  bar: [17, 26],
+  market: [7, 22],
+  pharmacy: [7, 23],
+  fuel: [0, 24],
+  bank: [10, 16],
+  school: [7, 18],
+  church: [7, 20],
+  health: [7, 19],
+  food: [10, 23],
+  salon: [9, 19],
+  house: [0, 0],
+};
 /**
- * Toldo sobre a calçada, na parede da porta, e mesinhas para bares e padarias.
- * @param {CanvasRenderingContext2D} g
+ * O estabelecimento está aberto nesta hora do jogo?
+ * @param {StoreStyle} style
+ * @param {number} hour 0–24
+ */
+export function isOpen(style, hour) {
+  const [a, b] = HOURS[style.interior || ''] || [8, 20];
+  return (hour >= a && hour < b) || (b > 24 && hour < b - 24);
+}
+
+/**
+ * Geometria da fachada da porta: toldo e, se houver espaço até a rua, mesinhas e cadeiras.
+ * Coordenadas do mundo; o toldo é desenhado elevado (câmera inclinada), as mesas no chão.
  * @param {{p: number[][]}} building
  * @param {{mid: number[], n: number[], angle: number, score?: number}} door
  * @param {StoreStyle} style
- * @param {number} zoom
- * @param {number} [seed]
  */
-export function drawStorefront(g, building, door, style, zoom, seed = 0) {
-  if (zoom < 2.5 || !style.awning) return;
+export function frontGeometry(building, door, style) {
   const edge = nearestEdge(building.p, door.mid);
-  if (!edge) return;
+  if (!edge || !style.awning) return null;
   const width = Math.max(2.4, Math.min(edge.len * 0.8, 9)),
     depth = style.awning === 'glass' ? 0.5 : 1.15,
     ux = Math.cos(door.angle),
     uy = Math.sin(door.angle),
-    [nx, ny] = door.n;
+    [nx, ny] = door.n,
+    at = (a, b) => [door.mid[0] + ux * a + nx * b, door.mid[1] + uy * a + ny * b];
+  /** @type {{p: number[], seats: {p: number[], a: number}[]}[]} */
+  const tables = [];
+  if (style.tables && (door.score ?? 0) > 2.6) {
+    const count = Math.min(3, Math.floor(width / 2.6));
+    for (let i = 0; i < count; i++) {
+      const tx = -((count - 1) * 2.6) / 2 + i * 2.6,
+        ty = depth + 1.3;
+      tables.push({
+        p: at(tx, ty),
+        seats: [
+          [-0.55, 0],
+          [0.55, 0],
+          [0, -0.55],
+          [0, 0.55],
+        ].map(([a, b]) => ({
+          p: at(tx + a, ty + b),
+          a: Math.atan2(-(uy * a + ny * b), -(ux * a + nx * b)),
+        })),
+      });
+    }
+  }
+  return { width, depth, ux, uy, nx, ny, mid: door.mid, tables };
+}
+
+/**
+ * Toldo sobre a calçada, na parede da porta.
+ * @param {CanvasRenderingContext2D} g
+ * @param {ReturnType<typeof frontGeometry>} f
+ * @param {StoreStyle} style
+ * @param {number} zoom
+ */
+export function drawStorefront(g, f, style, zoom) {
+  if (zoom < 2.5 || !f || !style.awning) return;
+  const { width, depth, ux, uy, nx, ny, mid } = f;
   g.save();
-  g.translate(door.mid[0], door.mid[1]);
+  g.translate(mid[0], mid[1]);
   // eixo x ao longo da parede, eixo y para fora do prédio
   g.transform(ux, uy, nx, ny, 0, 0);
-  // sombra no chão
   g.fillStyle = 'rgba(20,25,24,0.28)';
   g.fillRect(-width / 2 + 0.15, 0.2, width, depth + 0.3);
   if (style.awning === 'glass') {
-    // marquise de vidro/metal com porta de vidro
     g.fillStyle = '#2d3a40';
     g.fillRect(-width / 2, 0, width, depth);
     g.fillStyle = 'rgba(160,205,225,0.85)';
@@ -465,14 +520,8 @@ export function drawStorefront(g, building, door, style, zoom, seed = 0) {
       n = Math.ceil(width / stripe);
     for (let i = 0; i < n; i++) {
       g.fillStyle = i % 2 ? b : a;
-      g.fillRect(
-        -width / 2 + i * stripe,
-        0,
-        Math.min(stripe, width / 2 - (-width / 2 + i * stripe)) + 0.01,
-        depth,
-      );
+      g.fillRect(-width / 2 + i * stripe, 0, Math.min(stripe, width - i * stripe) + 0.01, depth);
     }
-    // sombreado: mais escuro junto à parede, aba recortada na frente
     const grad = g.createLinearGradient(0, 0, 0, depth);
     grad.addColorStop(0, 'rgba(0,0,0,0.25)');
     grad.addColorStop(0.6, 'rgba(0,0,0,0)');
@@ -486,42 +535,55 @@ export function drawStorefront(g, building, door, style, zoom, seed = 0) {
       g.fill();
     }
   }
-  // mesinhas com guarda-sol na calçada, se houver espaço até a rua
-  if (style.tables && (door.score ?? 0) > 2.6 && zoom >= 4) {
-    const count = Math.min(3, Math.floor(width / 2.6));
-    for (let i = 0; i < count; i++) {
-      const tx = -((count - 1) * 2.6) / 2 + i * 2.6,
-        ty = depth + 1.3;
-      g.fillStyle = 'rgba(20,25,24,0.25)';
+  g.restore();
+}
+
+/**
+ * Mesinhas com guarda-sol na calçada (no chão, sem a elevação do toldo).
+ * @param {CanvasRenderingContext2D} g
+ * @param {ReturnType<typeof frontGeometry>} f
+ * @param {StoreStyle} style
+ * @param {number} zoom
+ * @param {number} [seed]
+ * @param {boolean} [folded] guarda-sóis fechados (chuva ou fechado)
+ */
+export function drawOutdoorTables(g, f, style, zoom, seed = 0, folded = false) {
+  if (!f || !f.tables.length || zoom < 4) return;
+  const colors = Array.isArray(style.awning) ? style.awning : ['#d86a1f', '#fff2d6'];
+  for (const t of f.tables) {
+    const [tx, ty] = t.p;
+    g.fillStyle = 'rgba(20,25,24,0.25)';
+    g.beginPath();
+    g.arc(tx + 0.2, ty + 0.25, folded ? 0.45 : 0.75, 0, Math.PI * 2);
+    g.fill();
+    for (const s of t.seats) {
+      g.fillStyle = '#c9c4b8';
+      g.fillRect(s.p[0] - 0.15, s.p[1] - 0.15, 0.3, 0.3);
+    }
+    if (folded) {
+      g.fillStyle = '#e9e4d8';
       g.beginPath();
-      g.arc(tx + 0.2, ty + 0.25, 0.75, 0, Math.PI * 2);
+      g.arc(tx, ty, 0.38, 0, Math.PI * 2);
       g.fill();
-      for (const [cx, cy] of [
-        [-0.55, 0],
-        [0.55, 0],
-        [0, -0.55],
-        [0, 0.55],
-      ]) {
-        g.fillStyle = '#c9c4b8';
-        g.fillRect(tx + cx - 0.15, ty + cy - 0.15, 0.3, 0.3);
-      }
-      // guarda-sol em gomos
-      const colors = Array.isArray(style.awning) ? style.awning : ['#d86a1f', '#fff2d6'];
-      for (let k = 0; k < 8; k++) {
-        g.fillStyle = colors[(k + seed) % 2];
-        g.beginPath();
-        g.moveTo(tx, ty);
-        g.arc(tx, ty, 0.72, (k * Math.PI) / 4, ((k + 1) * Math.PI) / 4);
-        g.closePath();
-        g.fill();
-      }
-      g.fillStyle = '#333';
+      g.fillStyle = colors[seed % 2];
       g.beginPath();
-      g.arc(tx, ty, 0.07, 0, Math.PI * 2);
+      g.arc(tx, ty, 0.12, 0, Math.PI * 2);
+      g.fill();
+      continue;
+    }
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = colors[(k + seed) % 2];
+      g.beginPath();
+      g.moveTo(tx, ty);
+      g.arc(tx, ty, 0.72, (k * Math.PI) / 4, ((k + 1) * Math.PI) / 4);
+      g.closePath();
       g.fill();
     }
+    g.fillStyle = '#333';
+    g.beginPath();
+    g.arc(tx, ty, 0.07, 0, Math.PI * 2);
+    g.fill();
   }
-  g.restore();
 }
 
 /**
