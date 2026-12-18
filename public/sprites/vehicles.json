@@ -1,0 +1,107 @@
+{
+ "format": "life-drive-sprites",
+ "version": 1,
+ "scale": 48,
+ "credit": "Veículos: macrovector (Freepik)",
+ "sprites": {
+  "train_head": {
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 155,
+   "length": 10,
+   "width": 3.229,
+   "paint": "none"
+  },
+  "bus": {
+   "x": 482,
+   "y": 0,
+   "w": 528,
+   "h": 147,
+   "length": 11,
+   "width": 3.062,
+   "paint": "white"
+  },
+  "train_tail": {
+   "x": 1012,
+   "y": 0,
+   "w": 480,
+   "h": 141,
+   "length": 10,
+   "width": 2.938,
+   "paint": "none"
+  },
+  "tanker": {
+   "x": 1494,
+   "y": 0,
+   "w": 432,
+   "h": 134,
+   "length": 9,
+   "width": 2.792,
+   "paint": "hue"
+  },
+  "boxtruck": {
+   "x": 0,
+   "y": 157,
+   "w": 384,
+   "h": 122,
+   "length": 8,
+   "width": 2.542,
+   "paint": "white"
+  },
+  "suv": {
+   "x": 386,
+   "y": 157,
+   "w": 226,
+   "h": 120,
+   "length": 4.7,
+   "width": 2.496,
+   "paint": "white"
+  },
+  "pickup": {
+   "x": 614,
+   "y": 157,
+   "w": 238,
+   "h": 115,
+   "length": 4.95,
+   "width": 2.392,
+   "paint": "white"
+  },
+  "delivery": {
+   "x": 854,
+   "y": 157,
+   "w": 278,
+   "h": 113,
+   "length": 5.8,
+   "width": 2.358,
+   "paint": "hue"
+  },
+  "car": {
+   "x": 1134,
+   "y": 157,
+   "w": 211,
+   "h": 109,
+   "length": 4.4,
+   "width": 2.273,
+   "paint": "white"
+  },
+  "sport": {
+   "x": 1347,
+   "y": 157,
+   "w": 204,
+   "h": 107,
+   "length": 4.25,
+   "width": 2.229,
+   "paint": "hue"
+  },
+  "taxi": {
+   "x": 1553,
+   "y": 157,
+   "w": 218,
+   "h": 105,
+   "length": 4.55,
+   "width": 2.192,
+   "paint": "none"
+  }
+ }
+}

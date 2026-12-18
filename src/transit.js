@@ -1,4 +1,5 @@
 // @ts-check
+import { drawSprite, hasSprite } from './vehicle-sprites.js';
 import { drawUrbanBus } from './vehicle-art.js';
 // Simulated rail service on connected OSM rail geometry, not a timetable.
 export function railRoutes(rails) {
@@ -148,6 +149,19 @@ export function drawTrains(g, trains, layer, b) {
       g.rotate(p.angle);
       g.fillStyle = '#202a2d88';
       g.fillRect(-10 + 0.5, -1.6 + 0.5, 20, 3.2);
+      // Trem desenhado por artista: cada carro de 20 m são duas metades do desenho.
+      if (hasSprite('train_head')) {
+        g.save();
+        g.translate(5, 0);
+        drawSprite(g, 'train_head', null, 10, 3.2);
+        g.restore();
+        g.save();
+        g.translate(-5, 0);
+        drawSprite(g, 'train_tail', null, 10, 3.2);
+        g.restore();
+        g.restore();
+        continue;
+      }
       const colors = ['#b93239', '#3175a0', '#d78c36'];
       g.fillStyle = '#c5cbd0';
       g.beginPath();

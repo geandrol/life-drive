@@ -1,6 +1,8 @@
 // @ts-check
 import { paintVehicleDamage } from './vehicle-damage-art.js';
 import { carSprite, paintCar, tone } from './car-sprites.js';
+import { SPRITE_FOR_MODEL, drawSprite } from './vehicle-sprites.js';
+import { drawLivery, drawPoliceMarks } from './fleet.js';
 // Original top-down vector vehicles, dimensions in metres.
 export const models = {
   hatch: [3.8, 1.72, 0.28],
@@ -16,6 +18,8 @@ export const models = {
   convertible: [4.1, 1.8, 0.36],
   coupe: [4.4, 1.85, 0.34],
   minivan: [4.65, 1.85, 0.27],
+  taxi: [4.55, 1.8, 0.25],
+  police: [4.7, 1.95, 0.36],
   delivery: [5.8, 2.15, 0.18],
   boxtruck: [8, 2.45, 0.15],
   flatbed: [8.5, 2.45, 0.14],
@@ -44,6 +48,7 @@ export function chooseModel(moto, r = Math.random(), road = null) {
         'convertible',
         'minivan',
         'delivery',
+        'taxi',
       ];
   if (
     !moto &&
@@ -72,15 +77,17 @@ export function vehicleGap(a, b) {
     (a.bus ? 11 : vehicleSize(a.model)[0]) / 2 + (b.bus ? 11 : vehicleSize(b.model)[0]) / 2 + 1.5
   );
 }
+// Cores das áreas de operação da SPTrans (1 Noroeste … 8 Oeste); Guaianases e Lajeado ficam
+// nas áreas 3 (amarelo) e 4 (vermelho).
 const areaColors = {
-  1: '#a3c84a',
-  2: '#224e95',
-  3: '#eec12a',
-  4: '#c52635',
-  5: '#287346',
-  6: '#55b8e2',
-  7: '#87334c',
-  8: '#e57c27',
+  1: '#9aca3c',
+  2: '#1b3f8b',
+  3: '#f7c600',
+  4: '#d21f2b',
+  5: '#1f7a3d',
+  6: '#3fa9e0',
+  7: '#8a1e41',
+  8: '#f08a1c',
 };
 export function busColor(route = {}, variant = 0) {
   const line = String(route.line || '')
@@ -109,6 +116,7 @@ export function drawRoadVehicle(
   condition = null,
   time = 0,
   pitch = 0,
+  livery = null,
 ) {
   const [L, W, R] = models[model] || models.sedan;
   const tilt = Math.max(-0.3, Math.min(0.3, Number.isFinite(pitch) ? pitch : 0));
@@ -134,6 +142,16 @@ export function drawRoadVehicle(
     '#121a2055',
   );
   if (tilt) g.scale(1 - Math.abs(tilt) * 0.55, 1);
+  // Sprite desenhado por artista, quando a folha tem esse modelo; senão, o vetor abaixo.
+  const spriteName = SPRITE_FOR_MODEL[model];
+  if (spriteName && drawSprite(g, spriteName, color, L, W * 1.2)) {
+    if (livery) drawLivery(g, livery, model, L, W);
+    if (model === 'police') drawPoliceMarks(g, L, W, time);
+    paintVehicleDamage(g, L, W, model, condition, time);
+    pitchShade(g, L, W, tilt);
+    g.restore();
+    return;
+  }
   if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
     drawMoto(g, L, W, color, model);
     paintVehicleDamage(g, L, W, model, condition, time);
@@ -143,6 +161,7 @@ export function drawRoadVehicle(
   }
   if (isHeavy(model) || model === 'delivery') {
     drawCargo(g, L, W, color, model);
+    if (livery) drawLivery(g, livery, model, L, W);
     paintVehicleDamage(g, L, W, model, condition, time);
     pitchShade(g, L, W, tilt);
     g.restore();
@@ -249,6 +268,19 @@ export function drawUrbanBus(g, b) {
   g.translate(b.x, b.y);
   g.rotate(b.r.angle);
   rect(g, -5.2, -1, 11, 2.6, 0.25, '#18252677');
+  // Ônibus desenhado por artista, com o teto tingido na cor da área da SPTrans.
+  if (drawSprite(g, 'bus', c, L, W * 1.12, 0.95)) {
+    g.fillStyle = '#e8eae3';
+    g.fillRect(-1.2, -0.42, 2.4, 0.84);
+    g.fillStyle = '#202e37';
+    g.font = 'bold .55px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(b.route?.line || '').slice(0, 8), 0, 0, 2.3);
+    paintVehicleDamage(g, L, W, 'bus', b.condition, b.damageTime || 0);
+    g.restore();
+    return;
+  }
   for (const x of [-3.5, 3.5])
     for (const y of [-1.43, 1.16]) rect(g, x - 0.55, y, 1.1, 0.27, 0.06, '#20272c');
   rect(g, -L / 2, -W / 2, L, W, 0.27, '#cbd0d0');
