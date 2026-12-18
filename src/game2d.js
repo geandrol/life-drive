@@ -112,6 +112,7 @@ import {
   drawRoadVehicle,
   models,
   isHeavy,
+  isTwoWheel,
   modelAllowed,
   vehicleSize,
   vehicleGap,
@@ -131,6 +132,9 @@ import { buildRelief, drawShade, drawContours } from './relief.js';
 import { inclineLevel, terrainZoom } from './incline.js';
 import { loadVehicleSprites } from './vehicle-sprites.js';
 import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
+import { makeRider } from './riders.js';
+import { handling, vehicleName, withArticle } from './handling.js';
+import { personLook, drawPerson } from './pedestrians.js';
 import {
   collectCalming,
   bumpAhead,
@@ -268,6 +272,22 @@ let serviceZones = [],
   repairing = false,
   lastImpact = -Infinity,
   surface = 'road';
+// Veículo que o jogador dirige agora: o carro dele ou um roubado do trânsito. Enquanto
+// dirige outro, condição e combustível do carro próprio ficam guardados em ownState.
+const OWN_CAR = { model: 'sedan', color: '#e4b92f', owned: true, livery: null, moto: false };
+const PLAYER_RIDER = {
+  female: false,
+  skin: '#c99268',
+  hair: '#2a1d16',
+  jacket: '#e5b638',
+  helmet: '#1d2023',
+  longHair: false,
+  box: null,
+};
+let pv = OWN_CAR,
+  ownState = null,
+  abandoned = [],
+  escapees = [];
 let fuel = fuelState(),
   refueling = false,
   fuelSaveClock = 0,
@@ -727,9 +747,12 @@ async function load() {
   }
 }
 function saveFuel() {
+  // só o carro do jogador é salvo; veículo roubado não substitui o dele
+  const own = pv.owned ? { condition, fuel } : ownState;
+  if (!own) return;
   try {
-    localStorage.setItem('life-drive:condition:v1', JSON.stringify(condition));
-    localStorage.setItem('life-drive:fuel:v1', JSON.stringify({ liters: fuel.liters }));
+    localStorage.setItem('life-drive:condition:v1', JSON.stringify(own.condition));
+    localStorage.setItem('life-drive:fuel:v1', JSON.stringify({ liters: own.fuel.liters }));
   } catch {}
 }
 function currentFuelStation() {
@@ -920,7 +943,7 @@ function updateFuelHud(dt) {
   }
 }
 function updateFuel(dt, oldX, oldY, throttle, slope) {
-  if (refueling) return;
+  if (refueling || pv.model === 'bike') return; // bicicleta não gasta combustível
   consumeFuel(fuel, { distance: Math.hypot(x - oldX, y - oldY), speed: v, throttle, slope, dt });
 }
 window.addEventListener('pagehide', saveFuel);
@@ -937,6 +960,14 @@ function reset() {
   lastRideStop = null;
   mode = 'drive';
   parked = null;
+  if (ownState) {
+    condition = ownState.condition;
+    fuel = ownState.fuel;
+  }
+  pv = OWN_CAR;
+  ownState = null;
+  abandoned = [];
+  escapees = [];
   walkPhase = 0;
   walkMoving = false;
   current = spawn;
@@ -979,9 +1010,13 @@ function obstacles() {
   return mode === 'walk'
     ? [
         ...(parked ? [{ ...parked, l: parked.road?.l || 0, speed: 0 }] : []),
+        ...abandoned.map((o) => ({ ...o, l: o.road?.l || 0, speed: 0 })),
         { x, y, a, l: 0, pedestrian: true, speed: walkMoving ? 1.5 : 0 },
       ]
-    : [{ x, y, a, l: current?.l || 0, model: 'sedan', speed: Math.abs(v) }];
+    : [
+        { x, y, a, l: current?.l || 0, model: pv.model, speed: Math.abs(v) },
+        ...abandoned.map((o) => ({ ...o, l: o.road?.l || 0, speed: 0 })),
+      ];
 }
 function canWalk(X, Y, ignoreCar = false) {
   if (pumpBlocked(serviceZones, X, Y)) return false;
@@ -1015,6 +1050,7 @@ function canWalk(X, Y, ignoreCar = false) {
   }
   if (walkBlocked(X, Y)) return false;
   if (!ignoreCar && parked && pointHitsVehicle(X, Y, parked)) return false;
+  if (!ignoreCar && abandoned.some((o) => pointHitsVehicle(X, Y, o))) return false;
   return ![...traffic, ...official.buses].some((b) => b.l === 0 && pointHitsVehicle(X, Y, b));
 }
 /**
@@ -1086,17 +1122,35 @@ function toggleCar() {
       say('Sem espaço seguro para sair');
       return;
     }
-    parked = car;
+    if (pv.owned) {
+      parked = car;
+      say('A pé · F para voltar ao carro');
+    } else {
+      // veículo roubado fica onde foi largado; o carro do jogador volta a valer
+      abandoned.push({
+        ...car,
+        model: pv.model,
+        color: pv.color,
+        livery: pv.livery,
+        condition,
+        fuel,
+      });
+      if (abandoned.length > 4) abandoned.shift();
+      condition = ownState.condition;
+      fuel = ownState.fuel;
+      ownState = null;
+      say('Você largou ' + withArticle(pv.model) + ' · F perto de qualquer veículo para pegar');
+      pv = OWN_CAR;
+    }
     mode = 'walk';
     x = p.x;
     y = p.y;
     v = 0;
     walkPhase = 0;
     keys.clear();
-    say('A pé · F para voltar ao carro');
   } else {
     if (!parked || Math.hypot(x - parked.x, y - parked.y) > 3.2) {
-      say('Aproxime-se do seu carro');
+      takeVehicle();
       return;
     }
     const car = parked;
@@ -1111,6 +1165,109 @@ function toggleCar() {
     keys.clear();
     say('Você entrou no carro');
   }
+}
+/** Entra num veículo que não é o do jogador (largado antes ou roubado agora). */
+function enterOther(veh, road, surf = 'road') {
+  ownState = { condition, fuel };
+  condition = veh.condition || vehicleCondition({ health: 82 + Math.random() * 18 });
+  fuel = veh.fuel || fuelState({ liters: 12 + Math.random() * 28 });
+  pv = {
+    model: veh.model,
+    color: veh.color,
+    livery: veh.livery || null,
+    owned: false,
+    moto: isTwoWheel(veh.model),
+  };
+  x = veh.x;
+  y = veh.y;
+  a = veh.a;
+  current = road || nearest(x, y, null).s;
+  surface = surf;
+  mode = 'drive';
+  v = 0;
+  keys.clear();
+}
+/**
+ * F a pé longe do carro próprio: pega um veículo largado ou rouba um do trânsito. O
+ * motorista (ou piloto) desce pelo lado esquerdo e sai correndo.
+ */
+function takeVehicle() {
+  const reach = (o) => pointHitsVehicle(x, y, o, 1.6);
+  const left = abandoned.find(reach);
+  if (left) {
+    abandoned = abandoned.filter((o) => o !== left);
+    enterOther(left, left.road, left.surface);
+    say('Você pegou ' + withArticle(left.model) + ' de volta');
+    return;
+  }
+  const target = traffic
+    .filter((t) => !t.bus && t.l === 0 && reach(t))
+    .sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+  if (!target) {
+    say('Aproxime-se de um veículo · F para pegar');
+    return;
+  }
+  if (target.speed > 7) {
+    say('Rápido demais para pegar');
+    return;
+  }
+  traffic = traffic.filter((t) => t !== target);
+  const [, W] = vehicleSize(target.model),
+    ang = target.r.angle,
+    side = ang - Math.PI / 2,
+    look = target.rider
+      ? { ...personLook(Math.random), ...target.rider, color: target.rider.jacket }
+      : personLook(Math.random);
+  escapees.push({
+    ...look,
+    x: target.x + Math.cos(side) * (W / 2 + 0.6),
+    y: target.y + Math.sin(side) * (W / 2 + 0.6),
+    a: side,
+    life: 16,
+    phase: 0,
+  });
+  enterOther(
+    {
+      x: target.x,
+      y: target.y,
+      a: ang,
+      model: target.model,
+      color: target.color,
+      livery: target.livery,
+      condition: target.condition,
+    },
+    target.r.s,
+  );
+  audio.event('crash', 0.2);
+  say('Você pegou ' + withArticle(target.model) + ' · F para sair');
+}
+/** Motoristas que perderam o veículo correm para longe do jogador e somem. */
+function updateEscapees(dt) {
+  for (const p of escapees) {
+    p.life -= dt;
+    const away = Math.atan2(p.y - y, p.x - x);
+    let best = null;
+    for (const turn of [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2]) {
+      const ang = away + turn,
+        X = p.x + Math.cos(ang) * 3.2 * dt,
+        Y = p.y + Math.sin(ang) * 3.2 * dt;
+      const blocked = (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
+        (o) =>
+          o.kind === 'building' && !o.canopy && nearBox(o.box, X, Y) && nearPolygon(X, Y, o.p, 0.3),
+      );
+      if (!blocked && boundary.inside(X, Y)) {
+        best = { X, Y, ang };
+        break;
+      }
+    }
+    if (best) {
+      p.x = best.X;
+      p.y = best.Y;
+      p.a = best.ang;
+      p.phase += dt * 11;
+    }
+  }
+  escapees = escapees.filter((p) => p.life > 0);
 }
 function interact() {
   if (mode === 'drive' && (refueling || currentFuelStation())) {
@@ -1440,7 +1597,7 @@ function updateTraffic(dt) {
           x,
           y,
           a,
-          model: 'sedan',
+          model: pv.model,
           pedestrian: mode === 'walk',
           l: mode === 'walk' ? 0 : current?.l || 0,
         },
@@ -1472,6 +1629,8 @@ function updateTraffic(dt) {
       b.model = chooseModel(b.moto, Math.random(), r.s);
       // cores na proporção da frota brasileira; caminhões com pintura de empresa; viaturas
       b.color = fleetColor(b.moto);
+      b.seed = (Math.random() * 2 ** 31) | 0;
+      if (b.moto) b.rider = makeRider(b.seed, b.model);
       if (!b.moto && wantsPolice(traffic)) b.model = 'police';
       if (b.model === 'taxi') b.color = '#f2b21c';
       else if (b.model === 'police') b.color = POLICE_COLOR;
@@ -1537,6 +1696,7 @@ function updateTraffic(dt) {
       red = Number.isFinite(remaining),
       stop = b.d + remaining;
     if (red) target = Math.min(target, Math.sqrt(10 * remaining));
+    if (b.model === 'bike') target = Math.min(target, 5.5); // ciclista
     // Lombada à frente: reduz antes e passa devagar.
     const hump = bumpIndex && bumpAhead(nearby(bumpIndex, b.x, b.y, 30), b.x, b.y, r.angle, 28);
     if (hump) target = Math.min(target, bumpSpeed(hump.bump.kind) + Math.max(0, hump.dist) * 0.55);
@@ -1633,6 +1793,7 @@ function drawVehicle(
   state = null,
   layer = 0,
   livery = null,
+  rider = null,
 ) {
   // Ladeira: o carro se inclina para cima ou para baixo conforme o relevo no sentido em que anda.
   let pitch =
@@ -1655,6 +1816,7 @@ function drawVehicle(
     simTime,
     pitch,
     livery,
+    rider,
   );
 }
 // Tranco da lombada: o carro sobe a frente, depois a traseira, e balança até assentar.
@@ -2203,10 +2365,23 @@ function renderFrame() {
             t.condition,
             t.l,
             t.livery,
+            t.rider,
           );
       }
     if (mode === 'drive' && playerLevel === l)
-      drawVehicle(x, y, a, '#e4b92f', false, true, 'sedan', condition, current?.l || 0);
+      drawVehicle(
+        x,
+        y,
+        a,
+        pv.color,
+        pv.moto,
+        true,
+        pv.model,
+        condition,
+        current?.l || 0,
+        pv.livery,
+        pv.moto ? PLAYER_RIDER : null,
+      );
     if (parked && parkedLevel === l)
       drawVehicle(
         parked.x,
@@ -2216,9 +2391,33 @@ function renderFrame() {
         false,
         false,
         'sedan',
-        condition,
+        pv.owned ? condition : (ownState?.condition ?? condition),
         parked.road?.l || 0,
       );
+    for (const o of abandoned)
+      if ((o.road?.l || 0) === l)
+        drawVehicle(
+          o.x,
+          o.y,
+          o.a,
+          o.color,
+          isTwoWheel(o.model),
+          false,
+          o.model,
+          o.condition,
+          l,
+          o.livery,
+        );
+    if (l === 0)
+      for (const p of escapees) {
+        if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, p.life / 2);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.a);
+        drawPerson(ctx, p, Math.sin(p.phase) * 0.3, weather.rain, false);
+        ctx.restore();
+      }
     if ((mode === 'walk' || mode === 'interior') && l === 0) {
       if (lighting) drawObjectShadow(ctx, x, y, a, 0.75, 0.55, 1.65, light);
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
@@ -3023,6 +3222,7 @@ function frame(now) {
       startSeason,
     });
     updateTraffic(dt);
+    updateEscapees(dt);
     if (mode === 'interior') {
       stepInterior(dt);
     } else if (mode === 'ride') {
@@ -3068,8 +3268,12 @@ function frame(now) {
       if (fuel.liters <= 0.00001) throttle = 0;
       throttle *= powerFactor(condition);
       audioThrottle = throttle;
-      v = playerSpeed(v, throttle, pressed('Space') || padBrake, dt, roadSlope);
-      a += steer * (Math.abs(v) < 0.3 ? 1 : Math.min(1, Math.abs(v) / 3) * Math.sign(v)) * 1.8 * dt;
+      v = playerSpeed(v, throttle, pressed('Space') || padBrake, dt, roadSlope, handling(pv.model));
+      a +=
+        steer *
+        (Math.abs(v) < 0.3 ? 1 : Math.min(1, Math.abs(v) / 3) * Math.sign(v)) *
+        handling(pv.model).steer *
+        dt;
       crossBump(x, y, x + Math.cos(a) * v * dt, y + Math.sin(a) * v * dt, now);
       let X = x + Math.cos(a) * v * dt,
         Y = y + Math.sin(a) * v * dt,
@@ -3079,8 +3283,8 @@ function frame(now) {
       if (service && !pumpBlocked(serviceZones, X, Y) && (n.s?.l ?? current?.l) === 0 && n.d > 0.15)
         n = { s: service, d: 0 };
       hitVehicle = movingCollision(
-        { x, y, a: oldAngle, l: current?.l || 0 },
-        { x: X, y: Y, a, l: n.s?.l ?? current?.l ?? 0 },
+        { x, y, a: oldAngle, l: current?.l || 0, model: pv.model },
+        { x: X, y: Y, a, l: n.s?.l ?? current?.l ?? 0, model: pv.model },
         [...traffic, ...official.buses],
       );
       if (!boundary.inside(X, Y) || crossesExit(boundary, [x, y], [X, Y]).length) {
@@ -3185,7 +3389,7 @@ function frame(now) {
     audio.update({
       mode,
       ownVehicle:
-        mode === 'ride' ? (ride?.bus ? { bus: true } : { train: true }) : { model: 'sedan' },
+        mode === 'ride' ? (ride?.bus ? { bus: true } : { train: true }) : { model: pv.model },
       speed: mode === 'ride' ? ride?.speed || 0 : v,
       throttle: audioThrottle,
       fuel: fuel.liters,

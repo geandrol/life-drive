@@ -102,6 +102,60 @@
    "length": 4.55,
    "width": 2.192,
    "paint": "none"
+  },
+  "scooter": {
+   "x": 1773,
+   "y": 157,
+   "w": 89,
+   "h": 57,
+   "length": 1.85,
+   "width": 1.185,
+   "paint": "hue"
+  },
+  "trail": {
+   "x": 1864,
+   "y": 157,
+   "w": 103,
+   "h": 45,
+   "length": 2.15,
+   "width": 0.939,
+   "paint": "hue"
+  },
+  "cruiser": {
+   "x": 0,
+   "y": 281,
+   "w": 101,
+   "h": 44,
+   "length": 2.1,
+   "width": 0.915,
+   "paint": "hue"
+  },
+  "moto": {
+   "x": 103,
+   "y": 281,
+   "w": 96,
+   "h": 42,
+   "length": 2.0,
+   "width": 0.875,
+   "paint": "hue"
+  },
+  "sportbike": {
+   "x": 201,
+   "y": 281,
+   "w": 98,
+   "h": 40,
+   "length": 2.05,
+   "width": 0.837,
+   "paint": "hue"
+  },
+  "bike": {
+   "x": 301,
+   "y": 281,
+   "w": 84,
+   "h": 31,
+   "length": 1.75,
+   "width": 0.646,
+   "paint": "hue"
   }
  }
 }

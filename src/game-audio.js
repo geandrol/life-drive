@@ -369,7 +369,8 @@ export class GameAudio {
     }
     const m = audioMix(s),
       t = this.ctx.currentTime;
-    this.setEngine('engine', engineKind(s.ownVehicle), s.speed, s.throttle, m.engine);
+    const ownKind = engineKind(s.ownVehicle);
+    this.setEngine('engine', ownKind, s.speed, s.throttle, ownKind === 'bike' ? 0 : m.engine);
     this.setLoop('rain', m.rain);
     this.setLoop('city', m.city);
     this.setLoop('service', m.service);
