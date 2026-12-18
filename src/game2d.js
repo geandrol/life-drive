@@ -35,6 +35,8 @@ import {
   drawWetRoad,
   drawWetReflection,
   paintWeather,
+  SEASON_NAMES,
+  seasonOfDate,
 } from './weather.js';
 import {
   gameHour,
@@ -1521,7 +1523,7 @@ function render() {
   let visible = [...seen];
   worldSky = skyAt(gameHour(dayTime, $('day-night-mode').value));
   $('game-clock').textContent = '🕒 ' + clockText(worldSky.hour) + ' · ' + worldSky.period;
-  $('weather-hud').textContent = WEATHER_NAMES[weather.kind];
+  $('weather-hud').textContent = WEATHER_NAMES[weather.kind] + ' · ' + SEASON_NAMES[weather.season];
   const lighting = mode !== 'interior' && $('detailed-lighting').checked,
     light = worldSky.light;
   if (zoom >= 2) {
@@ -2477,6 +2479,8 @@ onFullscreenChange(document, () => {
   $('fullscreen').title = on ? 'Sair da tela cheia' : 'Tela cheia';
   updateRadarRect();
 });
+// O calendário do jogo começa na estação real de São Paulo no dia em que a página abriu.
+const startSeason = seasonOfDate(new Date());
 const pressed = (...k) => k.some((i) => keys.has(i));
 const radio = new VehicleRadio(new Audio(), (s) => {
   $('radio-station').textContent = s.name;
@@ -2539,7 +2543,11 @@ function frame(now) {
       saveHousing();
       say('Aluguel vencido · contrato encerrado');
     }
-    stepWeather(weather, dt, $('weather-mode').value);
+    stepWeather(weather, dt, $('weather-mode').value, {
+      seconds: dayTime,
+      season: $('season-mode').value === 'auto' ? undefined : $('season-mode').value,
+      startSeason,
+    });
     updateTraffic(dt);
     if (mode === 'interior') {
       stepInterior(dt);
