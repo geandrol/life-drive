@@ -18,6 +18,7 @@ export const SPRITE_FOR_MODEL = {
   pickup: 'pickup',
   sport: 'sport',
   taxi: 'taxi',
+  police: 'suv',
   boxtruck: 'boxtruck',
   delivery: 'delivery',
   tanker: 'tanker',

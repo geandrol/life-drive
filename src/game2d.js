@@ -130,6 +130,7 @@ import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import { inclineLevel, terrainZoom } from './incline.js';
 import { loadVehicleSprites } from './vehicle-sprites.js';
+import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
 import {
   collectCalming,
   bumpAhead,
@@ -1465,21 +1466,20 @@ function updateTraffic(dt) {
           d: r.len * (0.15 + Math.random() * 0.7),
           speed: 0,
           moto: Math.random() < 0.28,
-          color: [
-            '#e7e8e5',
-            '#b7463b',
-            '#356eab',
-            '#343b43',
-            '#60916e',
-            '#a5aaad',
-            '#b9976d',
-            '#8b5872',
-            '#202428',
-          ][(Math.random() * 9) | 0],
+          color: '',
         };
       b.bus = false;
       b.model = chooseModel(b.moto, Math.random(), r.s);
+      // cores na proporção da frota brasileira; caminhões com pintura de empresa; viaturas
+      b.color = fleetColor(b.moto);
+      if (!b.moto && wantsPolice(traffic)) b.model = 'police';
       if (b.model === 'taxi') b.color = '#f2b21c';
+      else if (b.model === 'police') b.color = POLICE_COLOR;
+      else if (['boxtruck', 'delivery', 'tanker'].includes(b.model)) {
+        const paint = truckPaint(b.model);
+        b.color = paint.color;
+        b.livery = paint.livery;
+      }
       b.nextArc = nextTrafficArc(b, r);
       pos(b);
       if (
@@ -1632,6 +1632,7 @@ function drawVehicle(
   model,
   state = null,
   layer = 0,
+  livery = null,
 ) {
   // Ladeira: o carro se inclina para cima ou para baixo conforme o relevo no sentido em que anda.
   let pitch =
@@ -1653,6 +1654,7 @@ function drawVehicle(
     state,
     simTime,
     pitch,
+    livery,
   );
 }
 // Tranco da lombada: o carro sobe a frente, depois a traseira, e balança até assentar.
@@ -2189,7 +2191,19 @@ function renderFrame() {
           t.damageTime = simTime;
           if (lighting) drawObjectShadow(ctx, t.x, t.y, t.r.angle, 11, 2.6, 3.1, light);
           drawBus(ctx, t);
-        } else drawVehicle(t.x, t.y, t.r.angle, t.color, t.moto, false, t.model, t.condition, t.l);
+        } else
+          drawVehicle(
+            t.x,
+            t.y,
+            t.r.angle,
+            t.color,
+            t.moto,
+            false,
+            t.model,
+            t.condition,
+            t.l,
+            t.livery,
+          );
       }
     if (mode === 'drive' && playerLevel === l)
       drawVehicle(x, y, a, '#e4b92f', false, true, 'sedan', condition, current?.l || 0);

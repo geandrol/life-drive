@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { busColor, chooseModel, models } from '../src/vehicle-art.js';
 test('area colors and known shared line', () => {
-  assert.equal(busColor({ line: '4056-10' }), '#c52635');
-  assert.equal(busColor({ line: '3033-10' }), '#eec12a');
+  assert.equal(busColor({ line: '4056-10' }), '#d21f2b');
+  assert.equal(busColor({ line: '3033-10' }), '#f7c600');
   assert.notEqual(busColor({ line: '3063-10' }, 0), busColor({ line: '3063/10' }, 1));
   assert.equal(busColor({ line: '9999', routeColor: '123456' }), '#123456');
 });
