@@ -1,4 +1,13 @@
 import { decodeMap } from './map-format.js';
+import {
+  fullscreenSupported,
+  isFullscreen,
+  enterFullscreen,
+  toggleFullscreen,
+  autoFullscreenPreference,
+  saveAutoFullscreen,
+  onFullscreenChange,
+} from './fullscreen.js';
 import { pointIndex, nearby, pixelRatio, adaptiveRatio } from './spatial-index.js';
 import {
   selectHouses,
@@ -1974,6 +1983,7 @@ function render() {
       parked,
       route: gpsRoute,
       target: gpsTarget?.p,
+      rect: radarRect,
     });
   }
 }
@@ -2427,6 +2437,35 @@ $('pad-x').onclick = () => {
 $('pad-y').onclick = () => {
   if (!mapView && !settingsOpen) toggleCar();
 };
+// Minimapa: desenhado no canvas na área que o CSS reserva em #radar-slot.
+let radarRect = null;
+function updateRadarRect() {
+  const slot = $('radar-slot').getBoundingClientRect(),
+    box = c.getBoundingClientRect();
+  radarRect = slot.width
+    ? { x: slot.left - box.left, y: slot.top - box.top, size: Math.min(slot.width, slot.height) }
+    : null;
+}
+updateRadarRect();
+new ResizeObserver(updateRadarRect).observe($('radar-slot'));
+addEventListener('resize', updateRadarRect);
+// Tela cheia: botão nas ferramentas e opção de entrar automaticamente ao jogar.
+const touchScreen = matchMedia('(pointer: coarse)').matches;
+$('fullscreen').hidden = !fullscreenSupported();
+$('fullscreen-hint').hidden = fullscreenSupported() || !touchScreen;
+$('auto-fullscreen').checked =
+  fullscreenSupported() && autoFullscreenPreference(localStorage, touchScreen);
+$('auto-fullscreen').disabled = !fullscreenSupported();
+$('auto-fullscreen').onchange = () =>
+  saveAutoFullscreen(localStorage, $('auto-fullscreen').checked);
+$('fullscreen').onclick = () => void toggleFullscreen();
+onFullscreenChange(document, () => {
+  const on = isFullscreen();
+  $('fullscreen').toggleAttribute('data-active', on);
+  $('fullscreen').setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
+  $('fullscreen').title = on ? 'Sair da tela cheia' : 'Tela cheia';
+  updateRadarRect();
+});
 const pressed = (...k) => k.some((i) => keys.has(i));
 const radio = new VehicleRadio(new Audio(), (s) => {
   $('radio-station').textContent = s.name;
@@ -2434,11 +2473,17 @@ const radio = new VehicleRadio(new Audio(), (s) => {
     s.message || s.title || (!s.count ? 'Adicione músicas ao jogo' : '');
   $('radio-volume').value = Math.round(s.volume * 100);
   for (const id of ['radio-prev', 'radio-next', 'radio-toggle']) $(id).disabled = !s.count;
+  $('radio-panel').toggleAttribute('data-off', s.name === 'Desligado');
 });
 void radio.load();
 $('radio-prev').onclick = () => radio.cycle(-1);
 $('radio-next').onclick = () => radio.cycle(1);
 $('radio-toggle').onclick = () => radio.toggle();
+$('radio-expand').onclick = () => {
+  const open = $('radio-extra').hidden;
+  $('radio-extra').hidden = !open;
+  $('radio-expand').setAttribute('aria-expanded', String(open));
+};
 $('radio-volume').oninput = () => radio.setVolume(Number($('radio-volume').value) / 100);
 document.addEventListener('pointerdown', () => radio.unlock(), { passive: true });
 document.addEventListener('keydown', () => radio.unlock());
@@ -2916,7 +2961,11 @@ async function startGame(force = false) {
   last = performance.now();
   syncControls();
 }
-$('play').onclick = () => startGame();
+$('play').onclick = () => {
+  // Precisa acontecer dentro do toque/clique: navegadores só liberam tela cheia com gesto.
+  if ($('auto-fullscreen').checked) void enterFullscreen();
+  startGame();
+};
 $('menu-options').onclick = () => setSettings(true);
 $('return-menu').onclick = showMenu;
 $('loading-back').onclick = showMenu;

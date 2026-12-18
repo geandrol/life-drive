@@ -2,7 +2,15 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#17251f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Life Drive" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Life Drive 2D</title>
     <style>
       * {
@@ -728,6 +736,268 @@
           display: none;
         }
       }
+
+      /* ===== Layout da interface no jogo (0.4.3) =====
+         Zonas fixas: painel + rádio no canto superior esquerdo, ferramentas e minimapa no
+         superior direito, analógico e botões embaixo. Tamanhos dependem da largura e da
+         altura da tela para nada se sobrepor, inclusive na horizontal com a barra do navegador. */
+      body {
+        --gap: 10px;
+        --tool: 40px;
+        --pad: max(40px, min(58px, 10vw, 14dvh));
+        --stick: clamp(92px, min(24vw, 34dvh), 150px);
+        --radar: clamp(84px, min(30vw, 32dvh), 158px);
+      }
+      #left-stack {
+        position: absolute;
+        z-index: 4;
+        top: max(var(--gap), env(safe-area-inset-top));
+        left: max(var(--gap), env(safe-area-inset-left));
+        width: clamp(176px, 30vw, 250px);
+        max-height: calc(100dvh - var(--stick) - 4 * var(--gap));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        pointer-events: none;
+      }
+      #left-stack > * {
+        pointer-events: auto;
+      }
+      #hud {
+        position: static;
+        width: 100%;
+        max-height: none;
+        overflow: visible;
+        padding: 7px 10px 8px;
+        background: #12201ec4;
+        border: 0;
+        border-radius: 12px;
+        font-size: 11px;
+        line-height: 1.3;
+      }
+      #hud p {
+        margin: 2px 0;
+      }
+      .hud-top {
+        gap: 8px;
+        flex-wrap: nowrap;
+      }
+      .hud-top strong {
+        font-size: 22px;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      #mode {
+        color: #cfe0d6;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-row {
+        display: flex;
+        gap: 8px;
+        color: #cfe0d6;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      #weather-hud {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-meters {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+        margin-top: 3px;
+      }
+      .hud-meters p {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #fuel-meter,
+      #condition-meter {
+        display: block;
+        width: 100%;
+        height: 5px;
+      }
+      #gps-hud {
+        color: #d5b2ff;
+      }
+      #gps-hud:empty {
+        display: none;
+      }
+      #street {
+        color: #dfe9e3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #radio-panel {
+        position: static;
+        width: 100%;
+        top: auto;
+        left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 6px;
+        border: 0;
+        border-radius: 10px;
+        background: #15231ec4;
+        font-size: 11px;
+      }
+      #radio-panel[hidden] {
+        display: none !important;
+      }
+      .radio-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px;
+        border: 0;
+        background: none;
+        color: inherit;
+        text-align: left;
+        font: inherit;
+      }
+      .radio-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+      }
+      .radio-text > * {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #radio-track {
+        margin: 0;
+        color: #c9d6cd;
+      }
+      .radio-controls {
+        display: flex;
+        gap: 4px;
+      }
+      .radio-controls button {
+        flex: none;
+        width: 34px;
+        height: 30px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+      }
+      #radio-panel[data-off] #radio-toggle {
+        color: #8fa098;
+      }
+      #radio-panel:not([data-off]) #radio-toggle {
+        color: #b9e687;
+      }
+      #radio-extra {
+        flex-basis: 100%;
+      }
+      #radio-extra input {
+        width: 62%;
+      }
+      #top-tools {
+        z-index: 4;
+        top: max(var(--gap), env(safe-area-inset-top));
+        right: max(var(--gap), env(safe-area-inset-right));
+        gap: 6px;
+      }
+      #top-tools button {
+        width: var(--tool);
+        height: var(--tool);
+        font-size: calc(var(--tool) * 0.48);
+        display: grid;
+        place-items: center;
+        border-radius: 10px;
+      }
+      #fullscreen .fs-exit,
+      #fullscreen[data-active] .fs-enter {
+        display: none;
+      }
+      #fullscreen[data-active] .fs-exit {
+        display: inline;
+      }
+      #radar-slot {
+        position: absolute;
+        top: calc(max(var(--gap), env(safe-area-inset-top)) + var(--tool) + 8px);
+        right: max(var(--gap), env(safe-area-inset-right));
+        width: var(--radar);
+        height: var(--radar);
+        pointer-events: none;
+      }
+      #controls {
+        left: max(var(--gap), env(safe-area-inset-left));
+        bottom: max(var(--gap), env(safe-area-inset-bottom));
+      }
+      #stick {
+        width: var(--stick);
+      }
+      #right {
+        right: max(var(--gap), env(safe-area-inset-right));
+        bottom: max(var(--gap), env(safe-area-inset-bottom));
+      }
+      #action-pad {
+        grid-template-columns: repeat(3, var(--pad));
+        grid-template-rows: repeat(3, var(--pad));
+      }
+      .pad b {
+        font-size: calc(var(--pad) * 0.36);
+      }
+      .pad small {
+        font-size: 8px;
+      }
+      footer {
+        left: 50%;
+        right: auto;
+        bottom: 2px;
+        transform: translateX(-50%);
+        max-width: 60vw;
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-size: 9px;
+        white-space: nowrap;
+        background: #15231f99;
+        pointer-events: none;
+      }
+      footer a {
+        pointer-events: auto;
+      }
+      #settings .credits {
+        font-size: 11px;
+        color: #c2d5cd;
+      }
+      /* Retrato: o painel divide a largura com as ferramentas do canto direito. */
+      @media (orientation: portrait) {
+        .radio-controls button {
+          width: 30px;
+        }
+        #left-stack {
+          width: min(
+            250px,
+            calc(100vw - 4 * var(--tool) - 18px - 3 * max(var(--gap), env(safe-area-inset-right)))
+          );
+        }
+      }
+      /* Telas bem baixas (horizontal com barra do navegador): esconde o que é secundário. */
+      @media (max-height: 360px) {
+        .hud-money {
+          display: none;
+        }
+        .hud-top strong {
+          font-size: 19px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -769,53 +1039,108 @@
       </div>
     </section>
     <canvas id="c"></canvas>
-    <div id="hud">
-      <div class="hud-top"><strong id="speed">0 km/h</strong><span id="mode">Dirigindo</span></div>
-      <p>💰 <strong id="wallet">R$ 120.000</strong></p>
-      <p id="game-clock">🕒 08:00 · Manhã</p>
-      <p id="weather-hud">Ensolarado</p>
-      <div id="fuel-panel">
-        <p>⛽ <strong id="fuel-level">25.0 / 50 L</strong></p>
-        <progress id="fuel-meter" max="100" value="50" aria-label="Nível de combustível"></progress>
-        <p id="fuel-range"></p>
-        <p id="fuel-warning" role="status"></p>
-        <p id="fuel-station"></p>
-        <button id="refuel" disabled>G · Abastecer</button>
+    <div id="left-stack">
+      <div id="hud">
+        <div class="hud-top">
+          <strong id="speed">0 km/h</strong><span id="mode">Dirigindo</span>
+        </div>
+        <div class="hud-row">
+          <span id="game-clock">🕒 08:00 · Manhã</span><span id="weather-hud">Ensolarado</span>
+        </div>
+        <p class="hud-money">💰 <strong id="wallet">R$ 120.000</strong></p>
+        <div class="hud-meters">
+          <div id="fuel-panel">
+            <p>⛽ <strong id="fuel-level">25.0 / 50 L</strong></p>
+            <progress
+              id="fuel-meter"
+              max="100"
+              value="50"
+              aria-label="Nível de combustível"
+            ></progress>
+            <p id="fuel-range"></p>
+            <p id="fuel-warning" role="status"></p>
+            <p id="fuel-station"></p>
+            <button id="refuel" disabled>G · Abastecer</button>
+          </div>
+          <div id="condition-panel">
+            <p>🔧 <strong id="condition-level">100%</strong></p>
+            <progress
+              id="condition-meter"
+              max="100"
+              value="100"
+              aria-label="Condição do veículo"
+            ></progress
+            ><button id="repair" disabled>H · Reparar</button>
+          </div>
+        </div>
+        <p id="gps-hud"></p>
+        <p id="street">Carregando mapa…</p>
+        <div id="ride-panel" hidden>
+          <p id="ride-status"></p>
+          <select id="ride-choice" aria-label="Escolher linha"></select>
+          <button id="board-ride">Embarcar</button>
+          <button id="request-stop" hidden>Solicitar parada</button>
+        </div>
       </div>
-      <div>
-        <p>🔧 Condição: <strong id="condition-level">100%</strong></p>
-        <progress
-          id="condition-meter"
-          max="100"
-          value="100"
-          aria-label="Condição do veículo"
-        ></progress
-        ><button id="repair" disabled>H · Reparar</button>
-      </div>
-      <p id="gps-hud" style="color: #d5b2ff"></p>
-      <p id="street">Carregando mapa…</p>
-      <div id="ride-panel" hidden>
-        <p id="ride-status"></p>
-        <select id="ride-choice" aria-label="Escolher linha"></select>
-        <button id="board-ride">Embarcar</button>
-        <button id="request-stop" hidden>Solicitar parada</button>
-      </div>
+      <section id="radio-panel" hidden aria-label="Rádio do veículo">
+        <button
+          id="radio-expand"
+          class="radio-info"
+          aria-expanded="false"
+          aria-controls="radio-extra"
+          title="Mostrar volume"
+        >
+          <span aria-hidden="true">📻</span
+          ><span class="radio-text"
+            ><strong id="radio-station">Sem estações</strong><span id="radio-track"></span
+          ></span>
+        </button>
+        <div class="radio-controls">
+          <button id="radio-prev" aria-label="Estação anterior">◀</button
+          ><button id="radio-toggle" aria-label="Ligar ou desligar rádio">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="M12 3v8M7.1 6.3a8 8 0 1 0 9.8 0"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              />
+            </svg></button
+          ><button id="radio-next" aria-label="Próxima estação">▶</button>
+        </div>
+        <div id="radio-extra" hidden>
+          <label>Volume <input id="radio-volume" type="range" min="0" max="100" value="35" /></label
+          ><small>R: estação · T: ligar/desligar</small>
+        </div>
+      </section>
     </div>
-    <section id="radio-panel" hidden aria-label="Rádio do veículo">
-      <div>📻 <strong id="radio-station">Sem estações</strong></div>
-      <div id="radio-track"></div>
-      <div class="radio-controls">
-        <button id="radio-prev" aria-label="Estação anterior">◀</button
-        ><button id="radio-toggle" aria-label="Ligar ou desligar rádio">⏻</button
-        ><button id="radio-next" aria-label="Próxima estação">▶</button>
-      </div>
-      <label>Volume <input id="radio-volume" type="range" min="0" max="100" value="35" /></label
-      ><small>R: estação · T: ligar/desligar</small>
-    </section>
+    <div id="radar-slot" aria-hidden="true"></div>
     <div id="top-tools">
       <button id="housing-open" hidden title="Imóvel">🏠</button
       ><button id="horn" aria-label="Buzina" title="Buzina">📣</button
       ><button id="view-map" aria-label="Ver mapa">🗺</button
+      ><button id="fullscreen" aria-label="Tela cheia" title="Tela cheia" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path
+            class="fs-enter"
+            d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            class="fs-exit"
+            d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg></button
       ><button id="settings-open" aria-label="Configurações">⚙</button>
     </div>
     <aside id="settings" hidden>
@@ -869,6 +1194,12 @@
       <label
         >Transparência <input id="control-opacity" type="range" min="25" max="90" value="55"
       /></label>
+      <p>
+        <label><input id="auto-fullscreen" type="checkbox" /> Tela cheia ao jogar</label>
+      </p>
+      <p id="fullscreen-hint" hidden>
+        No iPhone: Compartilhar › Adicionar à Tela de Início para jogar sem as barras do navegador.
+      </p>
       <p>
         <label><input id="show-controls" type="checkbox" checked /> Controles na tela</label>
       </p>
@@ -970,6 +1301,11 @@
         <button id="return-menu">Menu inicial</button>
       </p>
       <small>Teclado: WASD, Espaço, F, E, G, H, J (buzina), M e Esc.</small>
+      <p class="credits">
+        Identificação geográfica · Sem afiliação comercial · GTFS SPTrans quando disponível ·
+        Elevação: Copernicus DEM quando disponível · Dados:
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+      </p>
     </aside>
     <aside
       id="housing-panel"
@@ -1040,9 +1376,7 @@
       <button id="run" data-key="ShiftLeft" hidden>CORRER</button>
     </div>
     <footer>
-      Identificação geográfica · Sem afiliação comercial · GTFS SPTrans quando disponível ·
-      Elevação: Copernicus DEM quando disponível · Dados:
-      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+      Dados: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
     </footer>
     <script type="module" src="/src/game2d.js"></script>
   </body>
