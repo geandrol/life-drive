@@ -20,6 +20,21 @@ export function laneCount(t) {
 export function isAccessWay(t) {
   return t?.highway === 'service';
 }
+/**
+ * Via exclusiva de ônibus (pistas de terminal, corredores): carro particular não entra.
+ * @param {any} t tags OSM
+ */
+export function busOnly(t) {
+  if (!t) return false;
+  if (t.highway === 'busway' || t.service === 'bus') return true;
+  const forBus = ['yes', 'designated'].includes(t.psv) || ['yes', 'designated'].includes(t.bus);
+  const noCars =
+    ['no', 'private'].includes(t.motor_vehicle) ||
+    ['no', 'private'].includes(t.motorcar) ||
+    ['no', 'private'].includes(t.access) ||
+    t.highway === 'service';
+  return forBus && noCars;
+}
 /** Largura de acessos sem largura no mapa, por tipo (metros). */
 const ACCESS_WIDTH = { driveway: 3, 'drive-through': 3.2, parking_aisle: 4.2, alley: 3.6 };
 export function roadWidth(t) {

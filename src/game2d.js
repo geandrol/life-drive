@@ -180,6 +180,7 @@ import {
   coveredByDeck,
   joinDrawLayer,
   isAccessWay,
+  busOnly,
   lanePosition,
   roadJoinPatches,
   laneOffset,
@@ -208,6 +209,9 @@ let roads = [],
   buildings = [],
   rails = [],
   greens = [],
+  terminals = [],
+  stationHalls = [],
+  platforms = [],
   segments = [],
   grid = new Map(),
   tiles = new Map(),
@@ -385,6 +389,9 @@ async function ingest(data) {
   buildings = [];
   rails = [];
   greens = [];
+  terminals = [];
+  stationHalls = [];
+  platforms = [];
   segments = [];
   grid = new Map();
   tiles = new Map();
@@ -423,6 +430,10 @@ async function ingest(data) {
           [Infinity, Infinity, -Infinity, -Infinity],
         ),
       };
+    // Área do terminal de ônibus (só ônibus entram de carro) e plataformas de trem (a pé).
+    const closed = p.length > 3 && p[0][0] === p.at(-1)[0] && p[0][1] === p.at(-1)[1];
+    if (closed && t.amenity === 'bus_station' && !t.building) terminals.push(p);
+    if (closed && t.railway === 'platform') platforms.push(p);
     if (driveable(t)) {
       o.kind = 'road';
       roads.push(o);
@@ -454,6 +465,11 @@ async function ingest(data) {
       o.kind = 'building';
       o.id = e.id;
       o.canopy = isCanopy(t);
+      // Estação de trem: o prédio é o saguão/passarela sobre os trilhos. A pé dá para entrar.
+      if (t.building === 'train_station') {
+        o.station = true;
+        stationHalls.push(o);
+      }
       o.roof = roofType(t, Number(e.id) || 0);
       buildings.push(o);
     } else if (t.railway) {
@@ -808,6 +824,8 @@ function offroadMove(X, Y) {
     )
   )
     return { blocked: 'rail' };
+  if (surf.kind !== 'road' && terminals.some((q) => insidePoly([X, Y], q)))
+    return { blocked: 'terminal' };
   if (pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
     return { blocked: 'person' };
   return surf;
@@ -964,10 +982,20 @@ function obstacles() {
 function canWalk(X, Y, ignoreCar = false) {
   if (pumpBlocked(serviceZones, X, Y)) return false;
   if (!boundary.inside(X, Y) || crossesExit(boundary, [x, y], [X, Y]).length) return false;
+  // Dentro da estação (saguão/passarela sobre os trilhos) ou numa plataforma: livre dos trilhos.
+  const atStation =
+    stationHalls.some((o) => nearBox(o.box, X, Y, 0) && insidePoly([X, Y], o.p)) ||
+    platforms.some((q) => insidePoly([X, Y], q));
   for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
-    if (o.kind === 'building' && !o.canopy && nearBox(o.box, X, Y) && nearPolygon(X, Y, o.p))
+    if (
+      o.kind === 'building' &&
+      !o.canopy &&
+      !o.station &&
+      nearBox(o.box, X, Y) &&
+      nearPolygon(X, Y, o.p)
+    )
       return false;
-    if (o.kind === 'rail' && o.l === 0 && o.t.railway === 'rail') {
+    if (o.kind === 'rail' && o.l === 0 && o.t.railway === 'rail' && !atStation) {
       for (let i = 1; i < o.p.length; i++) {
         const p = o.p[i - 1],
           q = o.p[i],
@@ -981,8 +1009,41 @@ function canWalk(X, Y, ignoreCar = false) {
       }
     }
   }
+  if (walkBlocked(X, Y)) return false;
   if (!ignoreCar && parked && pointHitsVehicle(X, Y, parked)) return false;
   return ![...traffic, ...official.buses].some((b) => b.l === 0 && pointHitsVehicle(X, Y, b));
+}
+/**
+ * Objetos do mapa que o personagem não atravessa: postes, lixeiras, bancos, floreiras,
+ * placas, semáforos e troncos de árvore dos parques.
+ */
+function walkBlocked(X, Y) {
+  const body = 0.28;
+  for (const p of streetProps) {
+    if (Math.abs(p.x - X) > 2 || Math.abs(p.y - Y) > 2) continue;
+    const r = p.type === 'shelter' ? 0 : p.type === 'bench' ? 0.55 : (p.radius ?? 0.28);
+    if (r && Math.hypot(p.x - X, p.y - Y) < r + body) return true;
+  }
+  if (trafficSignIndex)
+    for (const o of nearby(trafficSignIndex, X, Y, 2))
+      if (Math.hypot(o.x - X, o.y - Y) < 0.14 + body) return true;
+  if (signalIndex)
+    for (const h of nearby(signalIndex, X, Y, 12)) {
+      const px = h.p[0] - Math.sin(h.angle) * (h.w / 2 + 0.9),
+        py = h.p[1] + Math.cos(h.angle) * (h.w / 2 + 0.9);
+      if (Math.hypot(px - X, py - Y) < 0.18 + body) return true;
+    }
+  for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
+    if (o.kind !== 'green' || !nearBox(o.box, X, Y, 3)) continue;
+    for (const pl of parkPlants(o, [X - 3, Y - 3, X + 3, Y + 3]))
+      if (
+        ['broadleaf', 'palm', 'flowering'].includes(pl.type) &&
+        vegetationCache.get(pl.x + ',' + pl.y) === true &&
+        Math.hypot(pl.x - X, pl.y - Y) < 0.35 + body
+      )
+        return true;
+  }
+  return false;
 }
 function say(s) {
   notice = s;
@@ -1283,8 +1344,10 @@ function buildTraffic() {
       s.t.motorcar === 'no' ||
       s.t.vehicle === 'no' ||
       s.t.highway === 'track' ||
-      // tráfego não entra em garagens, postos, estacionamentos e vielas (só ônibus nos terminais)
-      (isAccessWay(s.t) && s.t.bus !== 'yes' && s.t.psv !== 'yes' && s.t.service !== 'bus')
+      // tráfego não entra em garagens, postos, estacionamentos, vielas nem nas pistas
+      // exclusivas dos terminais de ônibus
+      isAccessWay(s.t) ||
+      busOnly(s.t)
     )
       continue;
     for (const dir of directions(s.t)) {
@@ -2147,8 +2210,16 @@ function renderFrame() {
       // telhado). Prédios depois de ruas, pessoas e veículos: quem passa atrás de uma casa some
       // debaixo do telhado deslocado pela câmera inclinada. Toldos de fachadas visíveis na frente.
       drawAwnings(true);
-      for (const o of buildings)
-        if (!(mode === 'interior' && room?.building === o) && !o.invadesRoad) drawBuilding(o);
+      for (const o of buildings) {
+        if ((mode === 'interior' && room?.building === o) || o.invadesRoad) continue;
+        // Dentro da estação a pé: o telhado fica translúcido para ver plataformas e trens.
+        if (o.station && mode === 'walk' && nearBox(o.box, x, y, 0) && insidePoly([x, y], o.p)) {
+          ctx.save();
+          ctx.globalAlpha = 0.35;
+          drawBuilding(o);
+          ctx.restore();
+        } else drawBuilding(o);
+      }
       drawAwnings(false);
     }
   }
@@ -3006,6 +3077,10 @@ function frame(now) {
         crash(v, now, hitVehicle.x - x, hitVehicle.y - y, hitVehicle);
         a = oldAngle;
         v = 0;
+      } else if (n.d <= 0.15 && busOnly(n.s.t) && !busOnly(current?.t)) {
+        // pista exclusiva do terminal: carro particular para na entrada
+        v = 0;
+        say('Terminal de ônibus · entrada só para ônibus');
       } else if (n.d <= 0.15) {
         x = X;
         y = Y;
@@ -3019,7 +3094,10 @@ function frame(now) {
         // Calçada e terreno (grama, terra): pode andar, com solavanco e velocidade limitada.
         // Prédios e trilhos são colisão; pedestre só faz o carro parar.
         if (off.blocked === 'person') v = 0;
-        else if (off.blocked) {
+        else if (off.blocked === 'terminal') {
+          v = 0;
+          say('Terminal de ônibus · entrada só para ônibus');
+        } else if (off.blocked) {
           crash(v, now);
           v = 0;
         } else {
