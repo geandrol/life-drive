@@ -107,8 +107,10 @@ export function drawRoadVehicle(
   zoom = 5,
   condition = null,
   time = 0,
+  pitch = 0,
 ) {
   const [L, W, R] = models[model] || models.sedan;
+  const tilt = Math.max(-0.3, Math.min(0.3, Number.isFinite(pitch) ? pitch : 0));
   g.save();
   g.translate(X, Y);
   if (player) {
@@ -119,7 +121,18 @@ export function drawRoadVehicle(
     g.stroke();
   }
   g.rotate(a);
-  rect(g, -L / 2 + 0.25, -W / 2 + 0.3, L, W, 0.25, '#121a2055');
+  // Ladeira: a ponta mais alta do carro se descola do chão, então a sombra escorrega para o
+  // lado baixo e se alonga; visto de cima, o carro inclinado fica um pouco mais curto.
+  rect(
+    g,
+    -L / 2 + 0.25 - tilt * L * 0.7 - Math.abs(tilt) * L * 0.3,
+    -W / 2 + 0.3,
+    L * (1 + Math.abs(tilt) * 0.6),
+    W,
+    0.25,
+    '#121a2055',
+  );
+  if (tilt) g.scale(1 - Math.abs(tilt) * 0.55, 1);
   if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
     rect(g, -L / 2, -0.13, L, 0.26, 0.12, '#172027');
     rect(g, -L * 0.33, -W * 0.36, L * 0.65, W * 0.72, 0.18, color);
@@ -133,12 +146,14 @@ export function drawRoadVehicle(
     g.fillStyle = '#f3efce';
     g.fillRect(L * 0.39, -0.13, 0.13, 0.26);
     paintVehicleDamage(g, L, W, model, condition, time);
+    pitchShade(g, L, W, tilt);
     g.restore();
     return;
   }
   if (isHeavy(model) || model === 'delivery') {
     drawCargo(g, L, W, color, model);
     paintVehicleDamage(g, L, W, model, condition, time);
+    pitchShade(g, L, W, tilt);
     g.restore();
     return;
   }
@@ -192,7 +207,25 @@ export function drawRoadVehicle(
   }
   rect(g, -L * 0.49, -0.23, 0.08, 0.46, 0.02, '#e9e9de');
   paintVehicleDamage(g, L, W, model, condition, time);
+  pitchShade(g, L, W, tilt);
   g.restore();
+}
+/**
+ * Luz de cima: na ladeira a ponta mais alta do carro fica mais clara e a mais baixa mais escura.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} L
+ * @param {number} W
+ * @param {number} tilt inclinação no sentido do carro (positiva = subindo)
+ */
+export function pitchShade(g, L, W, tilt) {
+  const k = Math.min(1, Math.abs(tilt) / 0.15);
+  if (k < 0.08 || typeof g.createLinearGradient !== 'function') return;
+  const up = Math.sign(tilt),
+    grad = g.createLinearGradient((-up * L) / 2, 0, (up * L) / 2, 0);
+  grad.addColorStop(0, `rgba(10,14,18,${(0.42 * k).toFixed(3)})`);
+  grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, `rgba(255,250,235,${(0.36 * k).toFixed(3)})`);
+  rect(g, -L / 2, -W / 2, L, W, 0.3, grad);
 }
 export function drawUrbanBus(g, b) {
   const L = 11,
