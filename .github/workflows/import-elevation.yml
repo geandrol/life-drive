@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/import-elevation.yml'
       - 'tools/import-elevation.py'
-  
+
 concurrency:
   group: import-elevation
   cancel-in-progress: false

@@ -1,20 +1,312 @@
-import {paintVehicleDamage} from './vehicle-damage-art.js';
+import { paintVehicleDamage } from './vehicle-damage-art.js';
 // Original top-down vector vehicles, dimensions in metres.
-export const models={hatch:[3.8,1.72,.28],sedan:[4.55,1.82,.25],suv:[4.7,1.95,.36],pickup:[4.95,1.95,.24],van:[4.9,1.95,.18],compact:[3.35,1.62,.38],wagon:[4.6,1.82,.2],sport:[4.25,1.85,.4],moto:[2.1,.75,.3],scooter:[1.85,.72,.35],convertible:[4.1,1.8,.36],coupe:[4.4,1.85,.34],minivan:[4.65,1.85,.27],delivery:[5.8,2.15,.18],boxtruck:[8,2.45,.15],flatbed:[8.5,2.45,.14],dump:[7.5,2.45,.16],tanker:[9,2.5,.2],semi:[13.5,2.5,.13],cruiser:[2.35,.82,.3],sportbike:[2.05,.75,.32],trail:[2.25,.8,.3]};
-export function chooseModel(moto,r=Math.random(),road=null){const list=moto?['moto','sportbike','cruiser','trail','scooter']:['hatch','hatch','sedan','sedan','suv','pickup','van','compact','wagon','sport','coupe','convertible','minivan','delivery'];if(!moto&&road&&road.w>=8&&/^(primary|secondary|tertiary|trunk|motorway)(_link)?$/.test(road.t?.highway||'')){list.push('boxtruck','flatbed','dump','tanker');if(road.w>=10)list.push('semi')}return list[Math.min(list.length-1,Math.floor(r*list.length))]}
-export const isHeavy=m=>['boxtruck','flatbed','dump','tanker','semi'].includes(m);
-export function vehicleSize(m){return models[m]||models.sedan}
-export function modelAllowed(m,r){if(!isHeavy(m))return true;return r?.w>=(m==='semi'?10:8)&&/^(primary|secondary|tertiary|trunk|motorway)(_link)?$/.test(r.t?.highway||'')}
-export function vehicleGap(a,b){return (a.bus?11:vehicleSize(a.model)[0])/2+(b.bus?11:vehicleSize(b.model)[0])/2+1.5}
-const areaColors={'1':'#a3c84a','2':'#224e95','3':'#eec12a','4':'#c52635','5':'#287346','6':'#55b8e2','7':'#87334c','8':'#e57c27'};
-export function busColor(route={},variant=0){const line=String(route.line||'').trim().toUpperCase();if(/^3063[-/ ]?10$/.test(line))return variant%2?areaColors['4']:areaColors['3'];const c=String(route.routeColor||'').replace(/^#/,'');if(/^[0-9a-f]{6}$/i.test(c)&&!['FFFFFF','000000'].includes(c.toUpperCase()))return '#'+c;return areaColors[line[0]]||'#777e80'}
-function rect(g,x,y,w,h,r,fill){g.fillStyle=fill;g.beginPath();g.roundRect(x,y,w,h,Math.min(r,w/2,h/2));g.fill()}
-export function drawRoadVehicle(g,X,Y,a,color,model='sedan',player=false,zoom=5,condition=null,time=0){const [L,W,R]=models[model]||models.sedan;g.save();g.translate(X,Y);if(player){g.strokeStyle='#fff';g.lineWidth=1/zoom;g.beginPath();g.arc(0,0,3,0,7);g.stroke()}g.rotate(a);rect(g,-L/2+.25,-W/2+.3,L,W,.25,'#121a2055');if(['moto','scooter','cruiser','sportbike','trail'].includes(model)){rect(g,-L/2,-.13,L,.26,.12,'#172027');rect(g,-L*.33,-W*.36,L*.65,W*.72,.18,color);rect(g,-.4,-.24,.65,.48,.15,'#202b32');g.fillStyle='#4b555b';g.fillRect(.48,-.42,.09,.84);g.fillStyle='#d7c6b6';g.beginPath();g.arc(.08,0,.24,0,7);g.fill();g.fillStyle='#f3efce';g.fillRect(L*.39,-.13,.13,.26);paintVehicleDamage(g,L,W,model,condition,time);g.restore();return}
-if(isHeavy(model)||model==='delivery'){drawCargo(g,L,W,color,model);paintVehicleDamage(g,L,W,model,condition,time);g.restore();return}
-for(const xx of [-L*.31,L*.31])for(const yy of [-W*.53,W*.37])rect(g,xx-.34,yy,.68,W*.16,.07,'#141b20');
-rect(g,-L/2,-W/2,L,W,R,'#1a242a');const paint=g.createLinearGradient(0,-W/2,0,W/2);paint.addColorStop(0,color);paint.addColorStop(.48,color);paint.addColorStop(1,'#53595d');rect(g,-L/2+.055,-W/2+.055,L-.11,W-.11,R,paint);
-const cabin=model==='van'||model==='minivan'?[-.36,.28]:model==='pickup'?[-.08,.23]:model==='hatch'||model==='wagon'?[-.32,.24]:[-.22,.23];const left=cabin[0]*L,right=cabin[1]*L;rect(g,left,-W*.42,right-left,W*.84,.16,'#253d4a');rect(g,left+.18,-W*.35,right-left-.36,W*.70,.12,'#526c78');rect(g,left+.28,-W*.34,Math.max(.1,right-left-.56),W*.68,.1,color);g.fillStyle='#b5d0dc66';g.fillRect(right-.24,-W*.35,.09,W*.7);if(model==='pickup'){rect(g,-L*.46,-W*.37,L*.31,W*.74,.12,'#333b40');for(let i=0;i<4;i++){g.fillStyle='#646b70';g.fillRect(-L*.44+i*.28,-W*.3,.05,W*.6)}}if(model==='suv'||model==='wagon'||model==='van'){g.fillStyle='#c3c6c7';g.fillRect(left+.25,-W*.36,right-left-.5,.055);g.fillRect(left+.25,W*.30,right-left-.5,.055)}if(model==='convertible'){rect(g,left+.24,-W*.32,right-left-.48,W*.64,.12,'#30353a');for(const yy of [-W*.24,W*.04])rect(g,left+.35,yy,.48,W*.2,.07,'#b99b76')}if(model==='sport'){rect(g,-L*.46,-W*.44,.13,W*.88,.05,'#1c262e')}for(const s of [-1,1]){rect(g,L*.43,s*W*.34-.12,.19,.24,.04,'#fff3cb');rect(g,-L*.49,s*W*.34-.12,.12,.24,.035,'#c92e39');rect(g,L*.13,s*W*.53-.08,.23,.16,.045,color)}rect(g,-L*.49,-.23,.08,.46,.02,'#e9e9de');paintVehicleDamage(g,L,W,model,condition,time);g.restore()}
-export function drawUrbanBus(g,b){const L=11,W=2.6,c=busColor(b.route,b.paintVariant||0);g.save();g.translate(b.x,b.y);g.rotate(b.r.angle);rect(g,-5.2,-1,11,2.6,.25,'#18252677');for(const x of [-3.5,3.5])for(const y of [-1.43,1.16])rect(g,x-.55,y,1.1,.27,.06,'#20272c');rect(g,-L/2,-W/2,L,W,.27,'#cbd0d0');rect(g,-5.4,-1.25,10.8,.42,.1,c);rect(g,-5.4,.83,10.8,.42,.1,c);rect(g,-5.45,-1.15,1.15,2.3,.15,c);rect(g,4.3,-1.12,1.05,2.24,.14,'#203a49');for(let x=-4;x<4;x+=1.3){rect(g,x,-.91,.95,.32,.04,'#294550');rect(g,x,.59,.95,.32,.04,'#294550')}for(const x of [-2.7,2.6]){g.fillStyle='#121e28';g.fillRect(x,.81,.65,.42);g.fillStyle='#9eafb5';g.fillRect(x+.3,.81,.04,.42)}rect(g,-1.8,-.48,3.6,.96,.16,'#a6afb0');for(let x=-1.5;x<1.6;x+=.18){g.fillStyle='#68787c';g.fillRect(x,-.32,.055,.64)}g.fillStyle='#e8eae3';g.fillRect(3.3,-.45,.55,.9);g.fillStyle='#202e37';g.font='bold .55px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(String(b.route?.line||'').slice(0,8),1.2,0,2.5);for(const y of [-.9,.65]){rect(g,5.26,y,.17,.25,.04,'#fff2c2');rect(g,-5.45,y,.13,.25,.04,'#d33836')}paintVehicleDamage(g,L,W,'bus',b.condition,b.damageTime||0);g.restore()}
+export const models = {
+  hatch: [3.8, 1.72, 0.28],
+  sedan: [4.55, 1.82, 0.25],
+  suv: [4.7, 1.95, 0.36],
+  pickup: [4.95, 1.95, 0.24],
+  van: [4.9, 1.95, 0.18],
+  compact: [3.35, 1.62, 0.38],
+  wagon: [4.6, 1.82, 0.2],
+  sport: [4.25, 1.85, 0.4],
+  moto: [2.1, 0.75, 0.3],
+  scooter: [1.85, 0.72, 0.35],
+  convertible: [4.1, 1.8, 0.36],
+  coupe: [4.4, 1.85, 0.34],
+  minivan: [4.65, 1.85, 0.27],
+  delivery: [5.8, 2.15, 0.18],
+  boxtruck: [8, 2.45, 0.15],
+  flatbed: [8.5, 2.45, 0.14],
+  dump: [7.5, 2.45, 0.16],
+  tanker: [9, 2.5, 0.2],
+  semi: [13.5, 2.5, 0.13],
+  cruiser: [2.35, 0.82, 0.3],
+  sportbike: [2.05, 0.75, 0.32],
+  trail: [2.25, 0.8, 0.3],
+};
+export function chooseModel(moto, r = Math.random(), road = null) {
+  const list = moto
+    ? ['moto', 'sportbike', 'cruiser', 'trail', 'scooter']
+    : [
+        'hatch',
+        'hatch',
+        'sedan',
+        'sedan',
+        'suv',
+        'pickup',
+        'van',
+        'compact',
+        'wagon',
+        'sport',
+        'coupe',
+        'convertible',
+        'minivan',
+        'delivery',
+      ];
+  if (
+    !moto &&
+    road &&
+    road.w >= 8 &&
+    /^(primary|secondary|tertiary|trunk|motorway)(_link)?$/.test(road.t?.highway || '')
+  ) {
+    list.push('boxtruck', 'flatbed', 'dump', 'tanker');
+    if (road.w >= 10) list.push('semi');
+  }
+  return list[Math.min(list.length - 1, Math.floor(r * list.length))];
+}
+export const isHeavy = (m) => ['boxtruck', 'flatbed', 'dump', 'tanker', 'semi'].includes(m);
+export function vehicleSize(m) {
+  return models[m] || models.sedan;
+}
+export function modelAllowed(m, r) {
+  if (!isHeavy(m)) return true;
+  return (
+    r?.w >= (m === 'semi' ? 10 : 8) &&
+    /^(primary|secondary|tertiary|trunk|motorway)(_link)?$/.test(r.t?.highway || '')
+  );
+}
+export function vehicleGap(a, b) {
+  return (
+    (a.bus ? 11 : vehicleSize(a.model)[0]) / 2 + (b.bus ? 11 : vehicleSize(b.model)[0]) / 2 + 1.5
+  );
+}
+const areaColors = {
+  1: '#a3c84a',
+  2: '#224e95',
+  3: '#eec12a',
+  4: '#c52635',
+  5: '#287346',
+  6: '#55b8e2',
+  7: '#87334c',
+  8: '#e57c27',
+};
+export function busColor(route = {}, variant = 0) {
+  const line = String(route.line || '')
+    .trim()
+    .toUpperCase();
+  if (/^3063[-/ ]?10$/.test(line)) return variant % 2 ? areaColors['4'] : areaColors['3'];
+  const c = String(route.routeColor || '').replace(/^#/, '');
+  if (/^[0-9a-f]{6}$/i.test(c) && !['FFFFFF', '000000'].includes(c.toUpperCase())) return '#' + c;
+  return areaColors[line[0]] || '#777e80';
+}
+function rect(g, x, y, w, h, r, fill) {
+  g.fillStyle = fill;
+  g.beginPath();
+  g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+  g.fill();
+}
+export function drawRoadVehicle(
+  g,
+  X,
+  Y,
+  a,
+  color,
+  model = 'sedan',
+  player = false,
+  zoom = 5,
+  condition = null,
+  time = 0,
+) {
+  const [L, W, R] = models[model] || models.sedan;
+  g.save();
+  g.translate(X, Y);
+  if (player) {
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1 / zoom;
+    g.beginPath();
+    g.arc(0, 0, 3, 0, 7);
+    g.stroke();
+  }
+  g.rotate(a);
+  rect(g, -L / 2 + 0.25, -W / 2 + 0.3, L, W, 0.25, '#121a2055');
+  if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
+    rect(g, -L / 2, -0.13, L, 0.26, 0.12, '#172027');
+    rect(g, -L * 0.33, -W * 0.36, L * 0.65, W * 0.72, 0.18, color);
+    rect(g, -0.4, -0.24, 0.65, 0.48, 0.15, '#202b32');
+    g.fillStyle = '#4b555b';
+    g.fillRect(0.48, -0.42, 0.09, 0.84);
+    g.fillStyle = '#d7c6b6';
+    g.beginPath();
+    g.arc(0.08, 0, 0.24, 0, 7);
+    g.fill();
+    g.fillStyle = '#f3efce';
+    g.fillRect(L * 0.39, -0.13, 0.13, 0.26);
+    paintVehicleDamage(g, L, W, model, condition, time);
+    g.restore();
+    return;
+  }
+  if (isHeavy(model) || model === 'delivery') {
+    drawCargo(g, L, W, color, model);
+    paintVehicleDamage(g, L, W, model, condition, time);
+    g.restore();
+    return;
+  }
+  for (const xx of [-L * 0.31, L * 0.31])
+    for (const yy of [-W * 0.53, W * 0.37]) rect(g, xx - 0.34, yy, 0.68, W * 0.16, 0.07, '#141b20');
+  rect(g, -L / 2, -W / 2, L, W, R, '#1a242a');
+  const paint = g.createLinearGradient(0, -W / 2, 0, W / 2);
+  paint.addColorStop(0, color);
+  paint.addColorStop(0.48, color);
+  paint.addColorStop(1, '#53595d');
+  rect(g, -L / 2 + 0.055, -W / 2 + 0.055, L - 0.11, W - 0.11, R, paint);
+  const cabin =
+    model === 'van' || model === 'minivan'
+      ? [-0.36, 0.28]
+      : model === 'pickup'
+        ? [-0.08, 0.23]
+        : model === 'hatch' || model === 'wagon'
+          ? [-0.32, 0.24]
+          : [-0.22, 0.23];
+  const left = cabin[0] * L,
+    right = cabin[1] * L;
+  rect(g, left, -W * 0.42, right - left, W * 0.84, 0.16, '#253d4a');
+  rect(g, left + 0.18, -W * 0.35, right - left - 0.36, W * 0.7, 0.12, '#526c78');
+  rect(g, left + 0.28, -W * 0.34, Math.max(0.1, right - left - 0.56), W * 0.68, 0.1, color);
+  g.fillStyle = '#b5d0dc66';
+  g.fillRect(right - 0.24, -W * 0.35, 0.09, W * 0.7);
+  if (model === 'pickup') {
+    rect(g, -L * 0.46, -W * 0.37, L * 0.31, W * 0.74, 0.12, '#333b40');
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = '#646b70';
+      g.fillRect(-L * 0.44 + i * 0.28, -W * 0.3, 0.05, W * 0.6);
+    }
+  }
+  if (model === 'suv' || model === 'wagon' || model === 'van') {
+    g.fillStyle = '#c3c6c7';
+    g.fillRect(left + 0.25, -W * 0.36, right - left - 0.5, 0.055);
+    g.fillRect(left + 0.25, W * 0.3, right - left - 0.5, 0.055);
+  }
+  if (model === 'convertible') {
+    rect(g, left + 0.24, -W * 0.32, right - left - 0.48, W * 0.64, 0.12, '#30353a');
+    for (const yy of [-W * 0.24, W * 0.04])
+      rect(g, left + 0.35, yy, 0.48, W * 0.2, 0.07, '#b99b76');
+  }
+  if (model === 'sport') {
+    rect(g, -L * 0.46, -W * 0.44, 0.13, W * 0.88, 0.05, '#1c262e');
+  }
+  for (const s of [-1, 1]) {
+    rect(g, L * 0.43, s * W * 0.34 - 0.12, 0.19, 0.24, 0.04, '#fff3cb');
+    rect(g, -L * 0.49, s * W * 0.34 - 0.12, 0.12, 0.24, 0.035, '#c92e39');
+    rect(g, L * 0.13, s * W * 0.53 - 0.08, 0.23, 0.16, 0.045, color);
+  }
+  rect(g, -L * 0.49, -0.23, 0.08, 0.46, 0.02, '#e9e9de');
+  paintVehicleDamage(g, L, W, model, condition, time);
+  g.restore();
+}
+export function drawUrbanBus(g, b) {
+  const L = 11,
+    W = 2.6,
+    c = busColor(b.route, b.paintVariant || 0);
+  g.save();
+  g.translate(b.x, b.y);
+  g.rotate(b.r.angle);
+  rect(g, -5.2, -1, 11, 2.6, 0.25, '#18252677');
+  for (const x of [-3.5, 3.5])
+    for (const y of [-1.43, 1.16]) rect(g, x - 0.55, y, 1.1, 0.27, 0.06, '#20272c');
+  rect(g, -L / 2, -W / 2, L, W, 0.27, '#cbd0d0');
+  rect(g, -5.4, -1.25, 10.8, 0.42, 0.1, c);
+  rect(g, -5.4, 0.83, 10.8, 0.42, 0.1, c);
+  rect(g, -5.45, -1.15, 1.15, 2.3, 0.15, c);
+  rect(g, 4.3, -1.12, 1.05, 2.24, 0.14, '#203a49');
+  for (let x = -4; x < 4; x += 1.3) {
+    rect(g, x, -0.91, 0.95, 0.32, 0.04, '#294550');
+    rect(g, x, 0.59, 0.95, 0.32, 0.04, '#294550');
+  }
+  for (const x of [-2.7, 2.6]) {
+    g.fillStyle = '#121e28';
+    g.fillRect(x, 0.81, 0.65, 0.42);
+    g.fillStyle = '#9eafb5';
+    g.fillRect(x + 0.3, 0.81, 0.04, 0.42);
+  }
+  rect(g, -1.8, -0.48, 3.6, 0.96, 0.16, '#a6afb0');
+  for (let x = -1.5; x < 1.6; x += 0.18) {
+    g.fillStyle = '#68787c';
+    g.fillRect(x, -0.32, 0.055, 0.64);
+  }
+  g.fillStyle = '#e8eae3';
+  g.fillRect(3.3, -0.45, 0.55, 0.9);
+  g.fillStyle = '#202e37';
+  g.font = 'bold .55px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(b.route?.line || '').slice(0, 8), 1.2, 0, 2.5);
+  for (const y of [-0.9, 0.65]) {
+    rect(g, 5.26, y, 0.17, 0.25, 0.04, '#fff2c2');
+    rect(g, -5.45, y, 0.13, 0.25, 0.04, '#d33836');
+  }
+  paintVehicleDamage(g, L, W, 'bus', b.condition, b.damageTime || 0);
+  g.restore();
+}
 
-function drawCargo(g,L,W,c,m){const cab=m==='delivery'?2.1:2.5,back=-L/2+.15,end=L/2-cab-.18,len=end-back;for(const x of [L/2-.7,back+.8,back+1.7,...(m==='semi'?[end-.7]:[])])for(const y of [-W/2-.07,W/2-.23])rect(g,x-.36,y,.72,.3,.06,'#161e22');rect(g,-L/2,-W/2,L,W,.13,'#20292d');const body=g.createLinearGradient(0,-W/2,0,W/2);body.addColorStop(0,'#dce0e1');body.addColorStop(.4,c);body.addColorStop(1,'#465057');rect(g,end+.15,-W/2+.05,cab,W-.1,.22,body);rect(g,L/2-.65,-W*.39,.45,W*.78,.12,'#9bb7c6');rect(g,end+.35,-W*.36,cab-1,W*.72,.12,c);for(const s of [-1,1]){rect(g,L/2-.18,s*W*.33-.12,.13,.24,.04,'#fff4cd');rect(g,end+.65,s*W*.53-.09,.25,.18,.04,'#202d33');rect(g,back-.08,s*W*.35-.1,.14,.2,.04,'#dc393c')}if(m==='tanker'){const q=g.createLinearGradient(0,-W*.45,0,W*.45);q.addColorStop(0,'#73878e');q.addColorStop(.35,'#e1e5e5');q.addColorStop(.65,'#b9c3c6');q.addColorStop(1,'#5e7078');rect(g,back,-W*.45,len,W*.9,.5,q);for(let x=back+.6;x<end-.3;x+=1.5)rect(g,x,-.22,.4,.44,.12,'#7a8c91')}else{rect(g,back,-W*.46,len,W*.92,.13,m==='dump'?'#c49351':m==='flatbed'?'#66594a':c);if(m==='dump'||m==='flatbed'){rect(g,back+.16,-W*.36,len-.32,W*.72,.06,'#655e50');for(let x=back+.4;x<end-.2;x+=.45){g.fillStyle='#938575';g.fillRect(x,-W*.32,.055,W*.64)}}else{rect(g,back+.12,-W*.39,len-.24,W*.78,.08,m==='delivery'?'#e9e8e2':'#aebac2');for(let x=back+.35;x<end-.3;x+=.36){g.fillStyle='#ffffff66';g.fillRect(x,-W*.37,.055,W*.74)}}}if(m==='semi'){g.fillStyle='#30393f';g.fillRect(end-.06,-W*.45,.23,W*.9)}}
-export const reservedWaterModels=['lancha','iate','barco de serviço','navio de passageiros','navio cargueiro'];
+function drawCargo(g, L, W, c, m) {
+  const cab = m === 'delivery' ? 2.1 : 2.5,
+    back = -L / 2 + 0.15,
+    end = L / 2 - cab - 0.18,
+    len = end - back;
+  for (const x of [L / 2 - 0.7, back + 0.8, back + 1.7, ...(m === 'semi' ? [end - 0.7] : [])])
+    for (const y of [-W / 2 - 0.07, W / 2 - 0.23]) rect(g, x - 0.36, y, 0.72, 0.3, 0.06, '#161e22');
+  rect(g, -L / 2, -W / 2, L, W, 0.13, '#20292d');
+  const body = g.createLinearGradient(0, -W / 2, 0, W / 2);
+  body.addColorStop(0, '#dce0e1');
+  body.addColorStop(0.4, c);
+  body.addColorStop(1, '#465057');
+  rect(g, end + 0.15, -W / 2 + 0.05, cab, W - 0.1, 0.22, body);
+  rect(g, L / 2 - 0.65, -W * 0.39, 0.45, W * 0.78, 0.12, '#9bb7c6');
+  rect(g, end + 0.35, -W * 0.36, cab - 1, W * 0.72, 0.12, c);
+  for (const s of [-1, 1]) {
+    rect(g, L / 2 - 0.18, s * W * 0.33 - 0.12, 0.13, 0.24, 0.04, '#fff4cd');
+    rect(g, end + 0.65, s * W * 0.53 - 0.09, 0.25, 0.18, 0.04, '#202d33');
+    rect(g, back - 0.08, s * W * 0.35 - 0.1, 0.14, 0.2, 0.04, '#dc393c');
+  }
+  if (m === 'tanker') {
+    const q = g.createLinearGradient(0, -W * 0.45, 0, W * 0.45);
+    q.addColorStop(0, '#73878e');
+    q.addColorStop(0.35, '#e1e5e5');
+    q.addColorStop(0.65, '#b9c3c6');
+    q.addColorStop(1, '#5e7078');
+    rect(g, back, -W * 0.45, len, W * 0.9, 0.5, q);
+    for (let x = back + 0.6; x < end - 0.3; x += 1.5) rect(g, x, -0.22, 0.4, 0.44, 0.12, '#7a8c91');
+  } else {
+    rect(
+      g,
+      back,
+      -W * 0.46,
+      len,
+      W * 0.92,
+      0.13,
+      m === 'dump' ? '#c49351' : m === 'flatbed' ? '#66594a' : c,
+    );
+    if (m === 'dump' || m === 'flatbed') {
+      rect(g, back + 0.16, -W * 0.36, len - 0.32, W * 0.72, 0.06, '#655e50');
+      for (let x = back + 0.4; x < end - 0.2; x += 0.45) {
+        g.fillStyle = '#938575';
+        g.fillRect(x, -W * 0.32, 0.055, W * 0.64);
+      }
+    } else {
+      rect(
+        g,
+        back + 0.12,
+        -W * 0.39,
+        len - 0.24,
+        W * 0.78,
+        0.08,
+        m === 'delivery' ? '#e9e8e2' : '#aebac2',
+      );
+      for (let x = back + 0.35; x < end - 0.3; x += 0.36) {
+        g.fillStyle = '#ffffff66';
+        g.fillRect(x, -W * 0.37, 0.055, W * 0.74);
+      }
+    }
+  }
+  if (m === 'semi') {
+    g.fillStyle = '#30393f';
+    g.fillRect(end - 0.06, -W * 0.45, 0.23, W * 0.9);
+  }
+}
+export const reservedWaterModels = [
+  'lancha',
+  'iate',
+  'barco de serviço',
+  'navio de passageiros',
+  'navio cargueiro',
+];
