@@ -337,6 +337,10 @@ export class GameAudio {
         this.burst('effects', 0.3, Math.min(0.3, 0.08 + value * 0.007), 420, 'noise');
         this.burst('effects', 0.2, 0.08, 78, 'triangle', 35);
         break;
+      case 'curb':
+        this.burst('effects', 0.16, Math.min(0.14, 0.05 + value * 0.02), 64, 'triangle', 32);
+        this.burst('effects', 0.08, 0.04, 300, 'noise');
+        break;
       case 'door':
         this.burst('effects', 0.13, 0.085, 650, 'noise');
         break;

@@ -3,8 +3,59 @@ import { pointIndex, nearby } from './spatial-index.js';
 import { grade, walkingSpeed } from './terrain.js';
 import { phase, approachGroup } from './signals.js';
 import { projection } from './roads.js';
-const colors = ['#b34b55', '#357e9a', '#d9aa45', '#657c56', '#815ea5', '#e8dfcb'],
-  skin = ['#e4b48b', '#b98058', '#79503b', '#f0c9a7'];
+const colors = [
+    '#b34b55',
+    '#357e9a',
+    '#d9aa45',
+    '#657c56',
+    '#815ea5',
+    '#e8dfcb',
+    '#2f3b4a',
+    '#c0612e',
+    '#3f8f7a',
+    '#d4d4d4',
+  ],
+  skin = ['#e4b48b', '#b98058', '#79503b', '#f0c9a7', '#5c3a28'],
+  hair = ['#2a1d16', '#4a3020', '#1b1b1b', '#8a5a2b', '#c9a15a', '#6b6b6b'],
+  umbrellas = ['#1f3a5f', '#b3263a', '#2f6b3a', '#222831', '#e0a11b', '#6a3d9a'];
+/** Pseudoaleatório estável a partir de inteiros (mesmo lugar e hora, mesmas pessoas). */
+const hashRand = (...n) => {
+  let h = 0x9e3779b9;
+  for (const v of n) h = Math.imul(h ^ (v | 0), 0x85ebca6b) ^ (h >>> 13);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
+};
+const look = (r) => ({
+  color: colors[(r() * colors.length) | 0],
+  skin: skin[(r() * skin.length) | 0],
+  hair: hair[(r() * hair.length) | 0],
+  umbrella: umbrellas[(r() * umbrellas.length) | 0],
+  bag: r() < 0.18,
+});
+
+/**
+ * Quantas pessoas na rua em relação ao normal, pela hora e pela chuva.
+ * @param {number} hour
+ * @param {number} rain 0–1
+ */
+export function crowdFactor(hour, rain = 0) {
+  const h = ((hour % 24) + 24) % 24;
+  const base =
+    h < 5
+      ? 0.15
+      : h < 6.5
+        ? 0.45
+        : h < 9.5
+          ? 1.15
+          : h < 16.5
+            ? 0.9
+            : h < 19.5
+              ? 1.2
+              : h < 22
+                ? 0.7
+                : 0.35;
+  return base * (1 - Math.min(1, rain) * 0.45);
+}
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export function sidewalk(s, side) {
   const dx = s.q[0] - s.p[0],
@@ -203,7 +254,78 @@ export function canCross(mark, time) {
   return g === 0 ? t >= 24 && t < 32 : t >= 1 && t < 9;
 }
 export function makePeople() {
-  return { people: [], timer: 0 };
+  return { people: [], timer: 0, idle: [], idleKey: '' };
+}
+
+/**
+ * Gente parada na porta dos estabelecimentos abertos e sentada nas mesinhas da calçada.
+ * Determinístico por lugar e por bloco de 2 horas: as mesmas pessoas enquanto o jogador
+ * está por perto, sem surgir e sumir a cada quadro.
+ * @param {any} state
+ * @param {any[]} places locais com interior (porta)
+ * @param {number} x posição do jogador
+ * @param {number} y
+ * @param {number} hour hora do jogo
+ * @param {number} rain 0–1
+ * @param {(place: any) => {open: boolean, front: any}} info aberto? e geometria da fachada
+ */
+export function updateIdlers(state, places, x, y, hour, rain, info) {
+  const block = Math.floor(hour / 2),
+    wet = rain > 0.3,
+    near = places.filter(
+      (p) => p.interior && p.kind[0] !== 'house' && Math.hypot(p.p[0] - x, p.p[1] - y) < 120,
+    ),
+    key = block + ':' + wet + ':' + near.map((p) => p.id ?? p.name).join('|');
+  if (key === state.idleKey) return;
+  state.idleKey = key;
+  state.idle = [];
+  for (const place of near) {
+    const { open, front } = info(place);
+    if (!open) continue;
+    const door = place.interior.door,
+      seed = Math.round(door.mid[0] * 13 + door.mid[1] * 7),
+      ux = Math.cos(door.angle),
+      uy = Math.sin(door.angle),
+      [nx, ny] = door.n,
+      crowd = crowdFactor(hour, rain);
+    // na porta: 0 a 3 pessoas, menos na chuva e de madrugada
+    const busy = place.kind[0] === 'market' || place.kind[0] === 'station' ? 2 : 1,
+      standing = Math.round((1 + hashRand(seed, block) * 3) * crowd * busy);
+    for (let k = 0; k < standing; k++) {
+      const r = (i) => hashRand(seed, block, k, i),
+        along = (r(1) - 0.5) * (3 + busy * 2),
+        out = 1.4 + r(2) * 1.2;
+      let n = 2;
+      state.idle.push({
+        x: door.mid[0] + ux * along + nx * out,
+        y: door.mid[1] + uy * along + ny * out,
+        a: Math.atan2(-ny, -nx) + (r(3) - 0.5) * 2,
+        l: 0,
+        seated: false,
+        phase: r(4) * 6,
+        ...look(() => r(++n + 10)),
+        bag: place.kind[0] === 'market' ? r(30) < 0.5 : r(30) < 0.15,
+      });
+    }
+    // sentados nas mesinhas, só sem chuva
+    if (!wet && front?.tables?.length)
+      front.tables.forEach((t, ti) =>
+        t.seats.forEach((s, si) => {
+          if (hashRand(seed, block, ti, si, 99) > 0.42 * crowd + 0.1) return;
+          let n = 0;
+          state.idle.push({
+            x: s.p[0],
+            y: s.p[1],
+            a: s.a,
+            l: 0,
+            seated: true,
+            phase: hashRand(seed, ti, si) * 6,
+            ...look(() => hashRand(seed, block, ti, si, ++n)),
+            bag: false,
+          });
+        }),
+      );
+  }
 }
 export function makeWalker(route) {
   const s = route[0];
@@ -214,8 +336,7 @@ export function makeWalker(route) {
     path: { p: s.from.p, q: s.to.p },
     dir: 1,
     speed: 1.1 + Math.random() * 0.45,
-    color: colors[(Math.random() * colors.length) | 0],
-    skin: skin[(Math.random() * skin.length) | 0],
+    ...look(Math.random),
     phase: 0,
     l: s.from.l,
     x: s.from.p[0],
@@ -280,8 +401,7 @@ export function updatePeople(
         wait: true,
         stop: s.id,
         remaining: 90 + Math.random() * 90,
-        color: colors[0],
-        skin: skin[1],
+        ...look(Math.random),
         phase: 0,
       });
     }
@@ -347,8 +467,60 @@ export function pedestrianLimit(vehicle, people, angle) {
   }
   return target;
 }
-export function drawPeople(g, state, l, b, zoom) {
+function drawPerson(g, p, stride, rain, seated) {
+  g.fillStyle = '#21302566';
+  g.beginPath();
+  g.ellipse(0.18, 0.16, 0.5, 0.32, 0, 0, 7);
+  g.fill();
+  if (!seated) {
+    g.fillStyle = '#343d43';
+    g.fillRect(-0.38 + stride, -0.23, 0.37, 0.15);
+    g.fillRect(-0.38 - stride, 0.08, 0.37, 0.15);
+  }
+  g.fillStyle = p.color;
+  g.beginPath();
+  g.ellipse(-0.05, 0, 0.34, 0.3, 0, 0, 7);
+  g.fill();
+  if (p.bag) {
+    g.fillStyle = '#efe9da';
+    g.fillRect(-0.12, 0.27, 0.28, 0.2);
+  }
+  if (rain > 0.3 && !seated) {
+    // guarda-chuva aberto cobre a pessoa vista de cima
+    g.fillStyle = p.umbrella || '#1f3a5f';
+    g.beginPath();
+    g.arc(0.05, 0, 0.62, 0, 7);
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.25)';
+    g.lineWidth = 0.04;
+    for (let k = 0; k < 4; k++) {
+      g.beginPath();
+      g.moveTo(0.05, 0);
+      g.lineTo(0.05 + Math.cos((k * Math.PI) / 2) * 0.62, Math.sin((k * Math.PI) / 2) * 0.62);
+      g.stroke();
+    }
+    return;
+  }
+  g.fillStyle = p.skin;
+  g.beginPath();
+  g.arc(0.23, 0, 0.19, 0, 7);
+  g.fill();
+  g.fillStyle = p.hair || '#2a1d16';
+  g.beginPath();
+  g.arc(0.19, 0, 0.17, Math.PI * 0.5, Math.PI * 1.5);
+  g.fill();
+}
+export function drawPeople(g, state, l, b, zoom, rain = 0) {
   if (zoom < 2.4) return;
+  if (l === 0)
+    for (const p of state.idle || []) {
+      if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue;
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(p.a + (p.seated ? 0 : Math.sin(Date.now() / 1400 + p.phase) * 0.25));
+      drawPerson(g, p, 0, rain, p.seated);
+      g.restore();
+    }
   for (const p of state.people) {
     if (p.l !== l || p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue;
     g.save();
@@ -356,22 +528,7 @@ export function drawPeople(g, state, l, b, zoom) {
     g.rotate(
       Math.atan2(p.path.q[1] - p.path.p[1], p.path.q[0] - p.path.p[0]) + (p.dir < 0 ? Math.PI : 0),
     );
-    g.fillStyle = '#21302566';
-    g.beginPath();
-    g.ellipse(0.18, 0.16, 0.5, 0.32, 0, 0, 7);
-    g.fill();
-    const stride = p.wait ? 0 : Math.sin(p.phase) * 0.23;
-    g.fillStyle = '#343d43';
-    g.fillRect(-0.38 + stride, -0.23, 0.37, 0.15);
-    g.fillRect(-0.38 - stride, 0.08, 0.37, 0.15);
-    g.fillStyle = p.color;
-    g.beginPath();
-    g.ellipse(-0.05, 0, 0.34, 0.3, 0, 0, 7);
-    g.fill();
-    g.fillStyle = p.skin;
-    g.beginPath();
-    g.arc(0.23, 0, 0.19, 0, 7);
-    g.fill();
+    drawPerson(g, p, p.wait ? 0 : Math.sin(p.phase) * 0.23, rain, false);
     g.restore();
   }
 }

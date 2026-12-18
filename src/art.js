@@ -1,119 +1,8 @@
 // @ts-check
 // Small deterministic repeating textures, in world metres. No external assets.
-export function makeTextures(ctx) {
-  const tile = (base, seed, draw) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 96;
-    const g = c.getContext('2d');
-    let n = seed;
-    const rnd = () => ((n = (Math.imul(1664525, n) + 1013904223) | 0) >>> 0) / 4294967296;
-    g.fillStyle = base;
-    g.fillRect(0, 0, 96, 96);
-    draw(g, rnd);
-    const p = ctx.createPattern(c, 'repeat');
-    p.setTransform(new DOMMatrix().scale(1 / 12));
-    return p;
-  };
-  const grain = (g, r, n = 1300) => {
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = r() > 0.5 ? '#ffffff13' : '#00000016';
-      g.fillRect(r() * 96, r() * 96, 1 + r() * 3, 1 + r() * 2);
-    }
-  };
-  const roof = (base, seed, type) =>
-    tile(base, seed, (g, r) => {
-      grain(g, r);
-      g.strokeStyle = '#00000030';
-      g.lineWidth = 1;
-      for (let y = 0; y < 96; y += type === 'clay' ? 12 : 8) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.lineTo(96, y);
-        g.stroke();
-        if (type === 'clay')
-          for (let x = y % 24 ? 6 : 0; x < 96; x += 12) {
-            g.beginPath();
-            g.moveTo(x, y);
-            g.lineTo(x, y + 12);
-            g.stroke();
-          }
-      }
-    });
-  const asphalt = (base, seed) =>
-    tile(base, seed, (g, r) => {
-      grain(g, r, 1700);
-      for (let i = 0; i < 7; i++) {
-        const x = r() * 96,
-          y = r() * 96;
-        g.fillStyle = '#c9c5b415';
-        g.fillRect(x, y, 1.2, 1.2);
-      }
-    });
-  const sidewalk = tile('#bdb8a8', 51, (g, r) => {
-    grain(g, r, 1100);
-    g.strokeStyle = '#77776f77';
-    g.lineWidth = 0.7;
-    for (let y = 0; y < 96; y += 16) {
-      g.beginPath();
-      g.moveTo(0, y);
-      g.lineTo(96, y);
-      g.stroke();
-      for (let x = y % 32 ? 8 : 0; x < 96; x += 16) {
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x, y + 16);
-        g.stroke();
-      }
-    }
-  });
-  return {
-    roadAsphaltLight: asphalt('#4d5151', 52),
-    roadAsphaltDark: asphalt('#414648', 53),
-    roadSidewalk: sidewalk,
-    roadEarth: tile('#92826a', 54, (g, r) => grain(g, r, 1700)),
-    roadPavers: tile('#85837a', 55, (g, r) => {
-      grain(g, r, 1100);
-      g.strokeStyle = '#474b4955';
-      for (let i = 0; i < 96; i += 8) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i, 96);
-        g.moveTo(0, i);
-        g.lineTo(96, i);
-        g.stroke();
-      }
-    }),
-    roadCement: tile('#a3a196', 56, (g, r) => grain(g, r, 1100)),
-    grass: tile('#758759', 1, (g, r) => grain(g, r, 2200)),
-    park: tile('#527845', 2, (g, r) => grain(g, r, 1800)),
-    asphalt: tile('#45494a', 3, (g, r) => {
-      grain(g, r, 1800);
-      g.strokeStyle = '#30363855';
-      g.beginPath();
-      g.moveTo(12, 0);
-      g.lineTo(18, 28);
-      g.lineTo(9, 54);
-      g.stroke();
-    }),
-    walk: tile('#b6b1a3', 4, (g, r) => {
-      grain(g, r);
-      g.strokeStyle = '#817e7355';
-      for (let i = 0; i < 96; i += 24) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i, 96);
-        g.moveTo(0, i);
-        g.lineTo(96, i);
-        g.stroke();
-      }
-    }),
-    concrete: roof('#9c9b91', 5, 'flat'),
-    clay: roof('#aa654a', 6, 'clay'),
-    metal: roof('#84949a', 7, 'metal'),
-    commercial: roof('#75848b', 8, 'metal'),
-    ballast: tile('#736b5b', 9, (g, r) => grain(g, r, 2200)),
-  };
-}
+import { placeSubtype } from './storefront.js';
+// Texturas em src/textures.js (alta resolução, sem emenda na repetição).
+export { makeTextures } from './textures.js';
 export function roofType(t, seed) {
   const m = t['roof:material'] || '';
   if (/tile/.test(m)) return 'clay';
@@ -193,6 +82,7 @@ export function collectPlaces(data, project, inside) {
     out.push({
       p,
       kind,
+      sub: placeSubtype(t, t.name || ''),
       name: t.name || t.brand || kind[1],
       brand: t.brand || null,
       named: !!(t.name || t.brand),

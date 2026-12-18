@@ -80,6 +80,7 @@ import {
 import {
   vehicleCondition,
   impactDamage,
+  scrapeDamage,
   powerFactor,
   repairVehicle,
   impactZone,
@@ -115,6 +116,15 @@ import {
   vehicleGap,
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
+import { sidewalkAt, curbBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
+import {
+  storeStyle,
+  frontGeometry,
+  drawStorefront,
+  drawOutdoorTables,
+  drawRoofMark,
+  isOpen,
+} from './storefront.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import {
@@ -130,6 +140,8 @@ import {
   walkingPaths,
   buildWalkGraph,
   makePeople,
+  updateIdlers,
+  crowdFactor,
   updatePeople,
   drawPeople,
   pedestrianLimit,
@@ -145,7 +157,7 @@ import {
   drawTrack,
 } from './transit.js';
 import { loadLogos } from './logos.js';
-import { attachSigns, drawSign, drawTree, signage, insidePoly } from './urban.js';
+import { attachSigns, attachDoorSigns, drawSign, drawTree, signage, insidePoly } from './urban.js';
 import {
   directions,
   laneCount,
@@ -231,7 +243,8 @@ let streetProps = [],
 let serviceZones = [],
   condition = vehicleCondition(),
   repairing = false,
-  lastImpact = -Infinity;
+  lastImpact = -Infinity,
+  onSidewalk = false;
 let fuel = fuelState(),
   refueling = false,
   fuelSaveClock = 0,
@@ -490,6 +503,7 @@ async function ingest(data) {
         list.push(...(grid.get(Math.floor(X / 40) + i + ',' + (Math.floor(Y / 40) + j)) || []));
     return list;
   });
+  attachDoorSigns(places);
   await yieldLoading('Preparando imóveis');
   houses = selectHouses(
     buildings,
@@ -713,6 +727,23 @@ function crash(
     saveFuel();
   }
 }
+/** Movimento para a calçada: a via da calçada, 'blocked' (prédio ou pedestre) ou null. */
+function curbMove(X, Y) {
+  const level = current?.l ?? 0;
+  if (level !== 0) return null;
+  const list = [];
+  for (let i = -1; i <= 1; i++)
+    for (let k = -1; k <= 1; k++)
+      list.push(...(grid.get(Math.floor(X / 40) + i + ',' + (Math.floor(Y / 40) + k)) || []));
+  const hit = sidewalkAt(X, Y, new Set(list), level);
+  if (!hit) return null;
+  const nearBuilding = (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
+    (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
+  );
+  if (nearBuilding || pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
+    return 'blocked';
+  return hit;
+}
 function stopRefuel(message) {
   if (!refueling) return;
   refueling = false;
@@ -812,6 +843,7 @@ function reset() {
   walkPhase = 0;
   walkMoving = false;
   current = spawn;
+  onSidewalk = false;
   x = (spawn.p[0] + spawn.q[0]) / 2;
   y = (spawn.p[1] + spawn.q[1]) / 2;
   a =
@@ -1238,10 +1270,18 @@ function updateTraffic(dt) {
     [...official.stops, ...stations],
     [...traffic, ...official.buses, ...obstacles()],
     boundary.inside,
-    Number($('ped-density').value),
+    Math.round(Number($('ped-density').value) * crowdFactor(worldSky.hour, weather.rain)),
     simTime,
     terrain,
   );
+  if (Number($('ped-density').value) > 0)
+    updateIdlers(people, places, x, y, worldSky.hour, weather.rain, (place) => {
+      const look = storeStyle(place),
+        b = place.interior.building;
+      b.front ??= frontGeometry(b, place.interior.door, look);
+      return { open: isOpen(look, worldSky.hour), front: b.front };
+    });
+  else people.idle = [];
   stepOfficial(
     official,
     dt,
@@ -1581,6 +1621,8 @@ function render() {
     }
   }
   if (relief && $('relief-mode').value !== 'off') drawShade(ctx, relief);
+  const storefronts = [],
+    doors = [];
   for (const o of visible
     .filter((o) => o.kind === 'building')
     .sort((a, b) => a.box[3] - b.box[3])) {
@@ -1610,25 +1652,28 @@ function render() {
         : { clay: '#b87e64', metal: '#9ba7aa', concrete: '#aaa79e', commercial: '#81929a' }[o.roof];
     ctx.fill();
     if (detailed) drawRoofDetails(ctx, o, zoom, style);
+    const place = o.interiorPlace || o.signPlace;
+    if (place) drawRoofMark(ctx, o, storeStyle(place), place.named ? place.name : '', zoom);
     path(ctx, o, true);
     ctx.strokeStyle = '#786c60';
     ctx.lineWidth = 0.5;
     ctx.stroke();
     if (o.sign) drawSign(ctx, o.sign, zoom);
     ctx.restore();
-    if (o.interiorPlace && zoom >= 2.5)
-      drawDoor(
-        ctx,
-        o.interiorPlace.interior.door,
-        zoom,
-        o.interiorPlace.kind[0] === 'house'
-          ? (housing.contracts[o.interiorPlace.id]
-              ? 'SUA CASA'
-              : o.interiorPlace.offer === 'rent'
-                ? 'ALUGA-SE'
-                : 'VENDE-SE') + ' · E'
-          : undefined,
-      );
+    // Toldos e mesinhas ficam sobre a calçada: são desenhados depois das ruas (abaixo).
+    // Câmera inclinada: em fachada virada para baixo da tela (visível) o toldo fica a meia
+    // altura da parede; em fachada virada para cima, na borda do telhado deslocado.
+    if (o.interiorPlace?.interior?.door && detailed) {
+      const look = storeStyle(o.interiorPlace);
+      o.front ??= frontGeometry(o, o.interiorPlace.interior.door, look);
+      if (o.front)
+        storefronts.push({
+          o,
+          look,
+          lift: lift * (o.interiorPlace.interior.door.n[1] < 0 ? 1 : 0.5),
+        });
+    }
+    if (o.interiorPlace && zoom >= 2.5) doors.push(o.interiorPlace);
   }
   const underDeck = (X, Y, L) => coveredByDeck(X, Y, L, streetRoadsAt(X, Y));
   // Camada de desenho dos veículos: sobe para a camada da ponte perto das emendas.
@@ -1773,7 +1818,26 @@ function render() {
     for (const o of visible.filter((o) => o.kind === 'rail' && o.l === l))
       drawTrack(ctx, o, zoom, textures.ballast);
     drawTrains(ctx, trains, l, b);
-    drawPeople(ctx, people, l, b, zoom);
+    if (l === 0) {
+      // Fachadas sobre a calçada: mesinhas no chão e toldos (elevados pela câmera inclinada),
+      // depois das ruas e antes de pessoas e veículos, para ninguém sumir debaixo do toldo.
+      for (const { o, look } of storefronts)
+        drawOutdoorTables(
+          ctx,
+          o.front,
+          look,
+          zoom,
+          Number(o.id) || 0,
+          weather.rain > 0.3 || !isOpen(look, worldSky.hour),
+        );
+      for (const { o, look, lift } of storefronts) {
+        ctx.save();
+        ctx.translate(0, -lift);
+        drawStorefront(ctx, o.front, look, zoom);
+        ctx.restore();
+      }
+    }
+    drawPeople(ctx, people, l, b, zoom, weather.rain);
     for (const t of official.buses)
       if (
         t.drawL === l &&
@@ -1804,6 +1868,20 @@ function render() {
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
     }
   }
+  // Etiquetas de entrada por cima dos toldos.
+  for (const place of doors)
+    drawDoor(
+      ctx,
+      place.interior.door,
+      zoom,
+      place.kind[0] === 'house'
+        ? (housing.contracts[place.id]
+            ? 'SUA CASA'
+            : place.offer === 'rent'
+              ? 'ALUGA-SE'
+              : 'VENDE-SE') + ' · E'
+        : undefined,
+    );
   ctx.save();
   ctx.beginPath();
   ctx.rect(b[0] - 100, b[1] - 100, b[2] - b[0] + 200, b[3] - b[1] + 200);
@@ -1889,17 +1967,39 @@ function render() {
     }
   }
   if (zoom > 2) {
-    ctx.font = '2.8px sans-serif';
-    ctx.fillStyle = '#eee';
+    // Nomes de rua como num mapa: tamanho fixo na tela, ao longo da via, com contorno.
+    const px = 1 / zoom;
+    ctx.save();
+    ctx.font = `600 ${12.5 * px}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
     let names = new Set();
     for (const o of visible.filter((o) => o.kind === 'road')) {
-      if (!o.t.name || names.has(o.t.name)) continue;
-      let p = o.p[Math.floor(o.p.length / 2)];
-      if (Math.hypot(p[0] - x, p[1] - y) < 180) {
-        ctx.fillText(o.t.name, p[0], p[1] - o.w / 2);
-        names.add(o.t.name);
-      }
+      if (!o.t.name || names.has(o.t.name) || o.p.length < 2) continue;
+      const i = Math.max(1, Math.floor(o.p.length / 2)),
+        p = o.p[i - 1],
+        q = o.p[i],
+        len = Math.hypot(q[0] - p[0], q[1] - p[1]),
+        mx = (p[0] + q[0]) / 2,
+        my = (p[1] + q[1]) / 2;
+      const width = ctx.measureText(o.t.name).width;
+      if (len < width * 0.6 || Math.hypot(mx - x, my - y) < 8 || Math.hypot(mx - x, my - y) > 180)
+        continue;
+      let ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI; // sempre de pé
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.lineWidth = 3.5 * px;
+      ctx.strokeStyle = 'rgba(30,34,34,0.85)';
+      ctx.strokeText(o.t.name, 0, 0);
+      ctx.fillStyle = '#f1f0e8';
+      ctx.fillText(o.t.name, 0, 0);
+      ctx.restore();
+      names.add(o.t.name);
     }
+    ctx.restore();
   }
   if (relief && $('relief-mode').value === 'topo') drawContours(ctx, relief, zoom); // Draw upright markers after the world, above roofs and vehicles.
   if (mode !== 'interior') {
@@ -2575,6 +2675,8 @@ function frame(now) {
         oldY = y,
         roadSlope = grade(terrain, x, y, a, current?.l || 0);
       const oldAngle = a;
+      let curb = null;
+      if (onSidewalk) v = sidewalkDrag(v, dt);
       let throttle = Math.max(
           -1,
           Math.min(
@@ -2622,6 +2724,31 @@ function frame(now) {
         x = X;
         y = Y;
         current = n.s;
+        if (onSidewalk) {
+          onSidewalk = false;
+          v = curbBump(v, false).speed;
+          audio.event('curb', 0.5);
+        }
+      } else if ((curb = curbMove(X, Y))) {
+        // Calçada: pode subir, com solavanco; prédios e pedestres continuam bloqueando.
+        if (curb === 'blocked') v = 0;
+        else {
+          x = X;
+          y = Y;
+          current = curb.s;
+          if (!onSidewalk) {
+            onSidewalk = true;
+            const bump = curbBump(v, true);
+            v = bump.speed;
+            audio.event('curb', Math.abs(v));
+            if (bump.damage > 0 && now - lastImpact > 900) {
+              scrapeDamage(condition, bump.damage, 'front');
+              lastImpact = now;
+              say('Subiu na calçada · condição ' + Math.round(condition.health) + '%');
+              saveFuel();
+            }
+          }
+        }
       } else {
         let nx = nearest(X, y, current, x, y),
           ny = nearest(x, Y, current, x, y);

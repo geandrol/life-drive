@@ -1,5 +1,7 @@
 // @ts-check
 import { layoutEstablishment, paintEstablishment } from './establishment-art.js';
+import { layoutRoom, paintFixture, paintFloor, paintDecor } from './interior-layouts.js';
+import { storeStyle } from './storefront.js';
 import { interiorFrame, fixtureContains } from './interior-frame.js';
 import { pharmacyLayout, paintPharmacyFixture } from './pharmacy.js';
 import { pointInPolygon, nearPolygon } from './player.js';
@@ -124,8 +126,20 @@ export function makeWorldRoom(place) {
         put(x, y, w, h, type);
       }
   };
-  const style =
-    k === 'pharmacy' ? pharmacyLayout(place, put, frame) : layoutEstablishment(place, put, frame);
+  let style;
+  if (k === 'pharmacy') style = pharmacyLayout(place, put, frame);
+  else if (k === 'house') style = layoutEstablishment(place, put, frame);
+  else {
+    // Interior pelo tipo/subtipo (padaria, açougue, banco, igreja…), em interior-layouts.js.
+    let hash = 0;
+    for (const c of place.name || '') hash = (Math.imul(hash, 31) + c.charCodeAt(0)) | 0;
+    const look = storeStyle(place);
+    style = {
+      ...layoutRoom(look.interior || k, put, frame, (hash >>> 0) % 3),
+      accent: look.bg === '#ffffff' ? look.fg : look.bg,
+      frame,
+    };
+  }
   return {
     place,
     building: b,
@@ -178,17 +192,35 @@ function paintRoom(g, r, zoom) {
   g.fill();
   g.save();
   g.clip();
-  g.strokeStyle = '#88857935';
-  g.lineWidth = 0.045;
-  for (let x = Math.floor(b.box[0]); x < b.box[2]; x++)
-    for (let y = Math.floor(b.box[1]); y < b.box[3]; y++) g.strokeRect(x, y, 1, 1);
+  if (r.style?.floorKind && r.style.frame) {
+    paintFloor(g, b.box, r.style.floorKind, r.style.frame.angle);
+    for (const d of r.style.decor || []) {
+      g.save();
+      g.translate(...r.style.frame.toWorld([0, 0]));
+      g.rotate(r.style.frame.angle);
+      g.translate(d.x, d.y);
+      paintDecor(g, d);
+      g.restore();
+    }
+  } else {
+    g.strokeStyle = '#88857935';
+    g.lineWidth = 0.045;
+    for (let x = Math.floor(b.box[0]); x < b.box[2]; x++)
+      for (let y = Math.floor(b.box[1]); y < b.box[3]; y++) g.strokeRect(x, y, 1, 1);
+  }
   for (const f of r.fixtures) {
     if (r.style && f.frame) {
       g.save();
       g.translate(...f.frame.toWorld([0, 0]));
       g.rotate(f.frame.angle);
       if (k === 'pharmacy') paintPharmacyFixture(g, f, r.style, zoom);
-      else paintEstablishment(g, f, r.style);
+      else {
+        g.save();
+        g.translate(f.x, f.y);
+        const done = paintFixture(g, f, r.style);
+        g.restore();
+        if (!done) paintEstablishment(g, f, r.style);
+      }
       g.restore();
       continue;
     }
