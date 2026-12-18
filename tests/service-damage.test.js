@@ -21,3 +21,12 @@ test('impact and repair', () => {
   impactDamage(s, 100);
   assert.equal(powerFactor(s), 0);
 });
+test('danos mais leves e o carro avariado só para quando a condição zera', () => {
+  const s = vehicleCondition();
+  impactDamage(s, 50 / 3.6);
+  assert.ok(s.health > 85, 'batida a 50 km/h tira pouco');
+  s.health = 10;
+  assert.ok(powerFactor(s) > 0.6, 'avariado ainda anda');
+  s.health = 0;
+  assert.equal(powerFactor(s), 0);
+});

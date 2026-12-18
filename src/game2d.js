@@ -226,7 +226,7 @@ let roads = [],
   y = 0,
   a = 0,
   v = 0,
-  zoom = 22,
+  zoom = 14,
   last = performance.now(),
   tick = 0,
   layers = [0],
@@ -1683,7 +1683,7 @@ function crossBump(x0, y0, x1, y1, now) {
     v = afterBump(b.kind, v);
     audio.event('curb', 0.6 + jolt * 3);
     if (jolt > 0.85 && now - lastImpact > 900) {
-      scrapeDamage(condition, 1 + jolt * 2, 'front');
+      scrapeDamage(condition, 0.4 + jolt * 0.8, 'front');
       lastImpact = now;
       say('Lombada em alta velocidade · condição ' + Math.round(condition.health) + '%');
       saveFuel();
@@ -3109,7 +3109,7 @@ function frame(now) {
             v = bump.speed;
             audio.event('curb', Math.abs(v));
             if (bump.damage > 0 && now - lastImpact > 900) {
-              scrapeDamage(condition, bump.damage, 'front');
+              scrapeDamage(condition, bump.damage * 0.4, 'front');
               lastImpact = now;
               say(
                 (off.kind === 'sidewalk' ? 'Subiu na calçada' : 'Saiu da pista') +
