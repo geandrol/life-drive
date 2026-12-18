@@ -1,6 +1,7 @@
 // @ts-check
 import { paintVehicleDamage } from './vehicle-damage-art.js';
 import { carSprite, paintCar, tone } from './car-sprites.js';
+import { SPRITE_FOR_MODEL, drawSprite } from './vehicle-sprites.js';
 // Original top-down vector vehicles, dimensions in metres.
 export const models = {
   hatch: [3.8, 1.72, 0.28],
@@ -16,6 +17,7 @@ export const models = {
   convertible: [4.1, 1.8, 0.36],
   coupe: [4.4, 1.85, 0.34],
   minivan: [4.65, 1.85, 0.27],
+  taxi: [4.55, 1.8, 0.25],
   delivery: [5.8, 2.15, 0.18],
   boxtruck: [8, 2.45, 0.15],
   flatbed: [8.5, 2.45, 0.14],
@@ -44,6 +46,7 @@ export function chooseModel(moto, r = Math.random(), road = null) {
         'convertible',
         'minivan',
         'delivery',
+        'taxi',
       ];
   if (
     !moto &&
@@ -134,6 +137,14 @@ export function drawRoadVehicle(
     '#121a2055',
   );
   if (tilt) g.scale(1 - Math.abs(tilt) * 0.55, 1);
+  // Sprite desenhado por artista, quando a folha tem esse modelo; senão, o vetor abaixo.
+  const spriteName = SPRITE_FOR_MODEL[model];
+  if (spriteName && drawSprite(g, spriteName, color, L, W * 1.2)) {
+    paintVehicleDamage(g, L, W, model, condition, time);
+    pitchShade(g, L, W, tilt);
+    g.restore();
+    return;
+  }
   if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
     drawMoto(g, L, W, color, model);
     paintVehicleDamage(g, L, W, model, condition, time);
@@ -249,6 +260,19 @@ export function drawUrbanBus(g, b) {
   g.translate(b.x, b.y);
   g.rotate(b.r.angle);
   rect(g, -5.2, -1, 11, 2.6, 0.25, '#18252677');
+  // Ônibus desenhado por artista, com o teto tingido na cor da área da SPTrans.
+  if (drawSprite(g, 'bus', c, L, W * 1.12, 0.8)) {
+    g.fillStyle = '#e8eae3';
+    g.fillRect(-1.2, -0.42, 2.4, 0.84);
+    g.fillStyle = '#202e37';
+    g.font = 'bold .55px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(b.route?.line || '').slice(0, 8), 0, 0, 2.3);
+    paintVehicleDamage(g, L, W, 'bus', b.condition, b.damageTime || 0);
+    g.restore();
+    return;
+  }
   for (const x of [-3.5, 3.5])
     for (const y of [-1.43, 1.16]) rect(g, x - 0.55, y, 1.1, 0.27, 0.06, '#20272c');
   rect(g, -L / 2, -W / 2, L, W, 0.27, '#cbd0d0');

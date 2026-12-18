@@ -129,6 +129,7 @@ import {
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import { inclineLevel, terrainZoom } from './incline.js';
+import { loadVehicleSprites } from './vehicle-sprites.js';
 import {
   collectCalming,
   bumpAhead,
@@ -639,6 +640,7 @@ async function load() {
   loadComplete = false;
   ready = false;
   await loadingStage(8, 'Baixando mapa e limites');
+  const spritesReady = loadVehicleSprites();
   $('status').textContent = 'Carregando mapa publicado…';
   try {
     const [r, b] = await Promise.all([
@@ -649,6 +651,7 @@ async function load() {
     const [bounds, data] = await Promise.all([b.json(), r.json().then(decodeMap)]);
     boundary = makeBoundary(bounds, project);
     districts = districtLabels(bounds, project);
+    await spritesReady;
     await loadingStage(38, 'Preparando ruas, construções, GPS e interiores');
     await ingest(data);
     await yieldLoading();
@@ -1476,6 +1479,7 @@ function updateTraffic(dt) {
         };
       b.bus = false;
       b.model = chooseModel(b.moto, Math.random(), r.s);
+      if (b.model === 'taxi') b.color = '#f2b21c';
       b.nextArc = nextTrafficArc(b, r);
       pos(b);
       if (
