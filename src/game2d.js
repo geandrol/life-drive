@@ -169,12 +169,13 @@ import {
   matchBusRoad,
   coveredByDeck,
   joinDrawLayer,
+  isAccessWay,
   lanePosition,
   roadJoinPatches,
   laneOffset,
   crossesExit,
 } from './roads.js';
-import { makeTextures, roofType, collectPlaces } from './art.js';
+import { makeTextures, roofType, collectPlaces, isCanopy } from './art.js';
 import { phase, approachGroup, collectSignals } from './signals.js';
 import { makeBoundary } from './boundary.js';
 import { VehicleRadio } from './vehicle-radio.js';
@@ -433,6 +434,7 @@ async function ingest(data) {
     } else if (t.building) {
       o.kind = 'building';
       o.id = e.id;
+      o.canopy = isCanopy(t);
       o.roof = roofType(t, Number(e.id) || 0);
       buildings.push(o);
     } else if (t.railway) {
@@ -445,6 +447,12 @@ async function ingest(data) {
     ) {
       o.kind = 'green';
       greens.push(o);
+    } else if (
+      (t.amenity === 'parking' && t.parking !== 'underground' && t.parking !== 'multi-storey') ||
+      t.amenity === 'fuel'
+    ) {
+      // pátio pavimentado real (estacionamento, área do posto); só piso, sem colisão
+      o.kind = 'lot';
     } else continue;
     addIndex(
       tiles,
@@ -477,6 +485,17 @@ async function ingest(data) {
   spawn = (choices.length ? choices : insideSegments).reduce((b, r) =>
     score(r) < score(b) ? r : b,
   );
+  // Prédio cruzado por uma via marcada como coberta (covered=yes) é uma cobertura — a das
+  // bombas de um posto, por exemplo — e não um prédio fechado: o carro passa por baixo.
+  for (const r of segments) {
+    if (r.l !== 0 || r.t.covered !== 'yes') continue;
+    const mid = [(r.p[0] + r.q[0]) / 2, (r.p[1] + r.q[1]) / 2];
+    for (const o of tiles.get(Math.floor(mid[0] / 250) + ',' + Math.floor(mid[1] / 250)) || [])
+      if (o.kind === 'building' && !o.canopy && [r.p, mid, r.q].some((q) => insidePoly(q, o.p))) {
+        o.canopy = true;
+        o.roof = 'metal';
+      }
+  }
   await yieldLoading('Identificando locais');
   places = collectPlaces(data, project, boundary.inside);
   attachSigns(places, tiles);
@@ -488,13 +507,17 @@ async function ingest(data) {
       boundary.inside(X, Y) &&
       !(tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
         (o) =>
-          (o.kind === 'building' && nearBox(o.box, X, Y, 0.4) && nearPolygon(X, Y, o.p, 0.4)) ||
+          (o.kind === 'building' &&
+            !o.canopy &&
+            nearBox(o.box, X, Y, 0.4) &&
+            nearPolygon(X, Y, o.p, 0.4)) ||
           (o.kind === 'rail' &&
             o.l === 0 &&
             o.p.some(
               (p, i) => i > 0 && roadProjection(X, Y, { p: o.p[i - 1], q: p }).distance < 3,
             )),
       ),
+    buildings.filter((o) => o.canopy),
   );
   await yieldLoading('Preparando interiores');
   attachInteriors(places, tiles, (X, Y) => {
@@ -507,7 +530,7 @@ async function ingest(data) {
   attachDoorSigns(places);
   await yieldLoading('Preparando imóveis');
   houses = selectHouses(
-    buildings,
+    buildings.filter((o) => !o.canopy),
     streetRoadsAt,
     (X, Y) => boundary.inside(X, Y) && !buildingsNear(X, Y),
   );
@@ -743,7 +766,11 @@ function offroadMove(X, Y) {
   const near = tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || [];
   if (
     near.some(
-      (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.9) && nearPolygon(X, Y, o.p, 0.9),
+      (o) =>
+        o.kind === 'building' &&
+        !o.canopy &&
+        nearBox(o.box, X, Y, 0.9) &&
+        nearPolygon(X, Y, o.p, 0.9),
     )
   )
     return { blocked: 'building' };
@@ -916,7 +943,8 @@ function canWalk(X, Y, ignoreCar = false) {
   if (pumpBlocked(serviceZones, X, Y)) return false;
   if (!boundary.inside(X, Y) || crossesExit(boundary, [x, y], [X, Y]).length) return false;
   for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
-    if (o.kind === 'building' && nearBox(o.box, X, Y) && nearPolygon(X, Y, o.p)) return false;
+    if (o.kind === 'building' && !o.canopy && nearBox(o.box, X, Y) && nearPolygon(X, Y, o.p))
+      return false;
     if (o.kind === 'rail' && o.l === 0 && o.t.railway === 'rail') {
       for (let i = 1; i < o.p.length; i++) {
         const p = o.p[i - 1],
@@ -1232,7 +1260,9 @@ function buildTraffic() {
       s.nodes.length !== 2 ||
       s.t.motorcar === 'no' ||
       s.t.vehicle === 'no' ||
-      s.t.highway === 'track'
+      s.t.highway === 'track' ||
+      // tráfego não entra em garagens, postos, estacionamentos e vielas (só ônibus nos terminais)
+      (isAccessWay(s.t) && s.t.bus !== 'yes' && s.t.psv !== 'yes' && s.t.service !== 'bus')
     )
       continue;
     for (const dir of directions(s.t)) {
@@ -1597,6 +1627,14 @@ function render() {
     ctx.fillStyle = textures.grass;
     ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
   }
+  for (const o of visible.filter((o) => o.kind === 'lot')) {
+    path(ctx, o, true);
+    ctx.fillStyle = zoom >= 2 ? textures.roadCement : '#a3a196';
+    ctx.fill();
+    ctx.strokeStyle = '#8b8d83';
+    ctx.lineWidth = 0.3;
+    ctx.stroke();
+  }
   for (const o of visible.filter((o) => o.kind === 'green')) {
     path(ctx, o, true);
     ctx.fillStyle = zoom >= 2 ? textures.park : '#547b45';
@@ -1674,6 +1712,29 @@ function render() {
     }
     if (o.interiorPlace && zoom >= 2.5) doors.push(o.interiorPlace);
   }
+  // Cobertura (posto, garagem): pilares e telhado metálico translúcido, sem paredes,
+  // para ver os carros embaixo.
+  const drawCanopy = (o) => {
+    const lift = roofLift(o, projection);
+    ctx.fillStyle = '#4b5355';
+    for (const [px, py] of o.p.slice(0, -1)) {
+      ctx.fillRect(px - 0.18, py - lift, 0.36, lift);
+      ctx.fillRect(px - 0.25, py - 0.25, 0.5, 0.5);
+    }
+    ctx.save();
+    ctx.translate(0, -lift);
+    ctx.globalAlpha = 0.72;
+    path(ctx, o, true);
+    ctx.fillStyle = zoom >= 2 ? textures.metal : '#c9ced0';
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    path(ctx, o, true);
+    ctx.strokeStyle = '#e9e7de';
+    ctx.lineWidth = 0.35;
+    ctx.stroke();
+    if (o.sign) drawSign(ctx, o.sign, zoom);
+    ctx.restore();
+  };
   const drawBuilding = (o, shadow = true) => {
     {
       if (!lighting && shadow) {
@@ -1683,6 +1744,10 @@ function render() {
         ctx.fillStyle = '#4d5548';
         ctx.fill();
         ctx.restore();
+      }
+      if (o.canopy) {
+        drawCanopy(o);
+        return;
       }
       const lift = roofLift(o, projection),
         detailed = detailedBuildings,
@@ -1714,7 +1779,10 @@ function render() {
   // antes; os demais são desenhados depois de quem está no chão (abaixo), para o telhado
   // inclinado cobrir quem passa atrás da casa.
   for (const o of buildings)
-    if (!(mode === 'interior' && room?.building === o) && (o.invadesRoad ??= invadesRoad(o)))
+    if (
+      !(mode === 'interior' && room?.building === o) &&
+      (o.invadesRoad ??= !o.canopy && invadesRoad(o))
+    )
       drawBuilding(o);
   const drawAwnings = (up) => {
     for (const f of storefronts) {
@@ -1785,7 +1853,7 @@ function render() {
     }
     if (mode !== 'interior') for (const o of rr) drawWetRoad(ctx, o, weather.wet);
     for (const o of rr) {
-      if (zoom < 2.5) continue;
+      if (zoom < 2.5 || isAccessWay(o.t)) continue; // acessos de serviço não têm setas
       const dirs = directions(o.t);
       for (let i = 1; i < o.p.length; i++) {
         const p = o.p[i - 1],
@@ -2084,7 +2152,8 @@ function render() {
           lampGlow(ctx, ...z.center, 8, strength);
       if (zoom >= 3)
         for (const o of visible)
-          if (o.kind === 'building') windowGlow(ctx, o, roofLift(o, projection), strength);
+          if (o.kind === 'building' && !o.canopy)
+            windowGlow(ctx, o, roofLift(o, projection), strength);
       for (const t of [...traffic, ...official.buses])
         if (t.x >= b[0] && t.x <= b[2] && t.y >= b[1] && t.y <= b[3] && !underDeck(t.x, t.y, t.l)) {
           const [L, W] = t.bus ? [11, 2.6] : vehicleSize(t.model);

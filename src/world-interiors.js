@@ -34,7 +34,7 @@ export function attachInteriors(places, tiles, roadsAt) {
     if (!supported.has(place.kind[0])) continue;
     const [x, y] = place.p,
       bs = (tiles.get(Math.floor(x / 250) + ',' + Math.floor(y / 250)) || [])
-        .filter((b) => b.kind === 'building' && inside(place.p, b) && !used.has(b))
+        .filter((b) => b.kind === 'building' && !b.canopy && inside(place.p, b) && !used.has(b))
         .sort(
           (a, b) =>
             (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) -

@@ -13,17 +13,24 @@ export function roadStyle(o) {
   const t = o.t || {},
     surface = t.surface || '',
     seed = hash(Math.round(o.p[0][0] * 47 + o.p[0][1] * 71));
+  const access = t.highway === 'service';
   return {
     seed,
+    access,
     surface: /unpaved|gravel|dirt|earth|ground|sand/.test(surface)
       ? 'earth'
       : /paving_stones|cobblestone|sett/.test(surface)
         ? 'pavers'
-        : surface === 'concrete'
+        : surface === 'concrete' ||
+            (access &&
+              !surface &&
+              ['driveway', 'drive-through', 'parking_aisle'].includes(t.service))
           ? 'cement'
           : 'asphalt',
     main: major(t),
-    sidewalk: o.l === 0 && t.sidewalk !== 'no' && !/motorway|trunk/.test(t.highway || ''),
+    // acessos de serviço não têm calçada; o resto tem, salvo indicação contrária no mapa
+    sidewalk:
+      o.l === 0 && !access && t.sidewalk !== 'no' && !/motorway|trunk/.test(t.highway || ''),
     parking:
       t['parking:lane:both'] === 'parallel' ||
       t['parking:lane:right'] === 'parallel' ||
@@ -190,7 +197,7 @@ export function drawRoadDetails(g, o, b, zoom, clear = () => true) {
 }
 export function drawRoadCenter(g, o, cap) {
   const s = o.roadStyle ?? roadStyle(o);
-  if (directions(o.t).length !== 2 || s.surface === 'earth') return;
+  if (directions(o.t).length !== 2 || s.surface === 'earth' || s.access) return;
   g.setLineDash(s.main ? [4, 4] : [2.5, 4]);
   stroke(g, o.p, s.main ? '#dfc26f' : '#cfb87b', s.main ? 0.22 : 0.14, cap);
   g.setLineDash([]);
