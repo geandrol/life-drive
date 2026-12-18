@@ -1,3 +1,4 @@
+// @ts-check
 import { pointIndex, nearby } from './spatial-index.js';
 import { grade, walkingSpeed } from './terrain.js';
 import { phase, approachGroup } from './signals.js';
@@ -138,10 +139,10 @@ export function buildWalkGraph(paths, inside, lights = [], roads = []) {
       );
     byPath.set(w, { ts, ns });
     for (let i = 1; i < ns.length; i++) edge(ns[i - 1], ns[i]);
-    for (const [i, n] of [
+    for (const [i, n] of /** @type {[number, any][]} */ ([
       [0, ns[0]],
       [1, ns.at(-1)],
-    ]) {
+    ])) {
       const key =
         w.l + ':' + (w.s.nodes?.[i] ?? w.s[i ? 'q' : 'p'].map((v) => v.toFixed(2)).join(','));
       if (!endpoints.has(key)) endpoints.set(key, []);

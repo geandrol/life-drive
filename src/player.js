@@ -1,3 +1,4 @@
+// @ts-check
 // Walking controls and simple collision geometry, in world metres.
 export function walkingVector(dx, dy, speed, dt) {
   const n = Math.hypot(dx, dy);

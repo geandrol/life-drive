@@ -1,3 +1,4 @@
+// @ts-check
 import { engineKind, engineProfile, engineFrame, mixTraffic } from './engine-sound.js';
 import {
   engineAssets,

@@ -1,3 +1,4 @@
+// @ts-check
 import { railPosition } from './transit.js';
 export function ridePosition(v) {
   return v.bus ? { x: v.x, y: v.y, l: v.l, angle: v.r.angle } : railPosition(v.route, v.d);

@@ -1,3 +1,4 @@
+// @ts-check
 import { logoFor } from './logos.js';
 // Original in-game signage, not official brand artwork.
 const brands = {

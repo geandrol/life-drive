@@ -1,3 +1,4 @@
+// @ts-check
 import { vehicleSize } from './vehicle-art.js';
 export function vehicleBox(v) {
   const [rawLength, rawWidth] = v.pedestrian

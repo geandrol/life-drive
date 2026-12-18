@@ -1,3 +1,4 @@
+// @ts-check
 export function stickVector(dx, dy, radius, dead = 0.16) {
   const m = Math.hypot(dx, dy) / Math.max(1, radius);
   if (m <= dead) return { x: 0, y: 0 };

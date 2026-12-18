@@ -1,3 +1,4 @@
+// @ts-check
 // Procedural top-down damage in vehicle-local coordinates (+x is the nose).
 export const damageStage = (h) =>
   h >= 100 ? 0 : h > 75 ? 1 : h > 50 ? 2 : h > 25 ? 3 : h > 0 ? 4 : 5;

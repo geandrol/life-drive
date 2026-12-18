@@ -1,3 +1,4 @@
+// @ts-check
 import { shadowOffset } from './lighting.js';
 import { pointInPolygon, nearPolygon } from './player.js';
 import { projection } from './roads.js';
@@ -23,6 +24,9 @@ export function plantAt(ix, iy, spacing = 9) {
           : 1.5 + ((hash(seed + 11) % 100) / 100) * 1.4,
   };
 }
+/**
+ * @param {(...args: any[]) => any} [allowed]
+ */
 export function parkPlants(park, b, allowed = () => true, spacing = 9) {
   const out = [],
     x0 = Math.max(park.box[0], b[0] - 4),

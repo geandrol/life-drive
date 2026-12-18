@@ -1,3 +1,4 @@
+// @ts-check
 import { directions, projection } from './roads.js';
 export function phase(group, time, offset = 0) {
   const t = (((time + offset) % 46) + 46) % 46;

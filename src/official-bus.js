@@ -1,3 +1,4 @@
+// @ts-check
 import { vehicleBox, boxesOverlap, movingCollision } from './vehicle-collision.js';
 import { angleDelta, turnSpeed, busStep, smoothHeading, followLimit } from './bus-motion.js';
 import { busLateralPosition, mergeClear } from './bus-curb.js';
@@ -62,6 +63,10 @@ export function busPosition(r, d) {
     bus: true,
   };
 }
+/**
+ * @param {(...args: any[]) => any} [onStop]
+ * @param {(bus: any) => number | {speed: number, gap: number}} [signalLimit]
+ */
 export function stepOfficial(
   state,
   dt,
@@ -86,6 +91,7 @@ export function stepOfficial(
     );
     if (pool.length && state.buses.length < max) {
       const route = pool[(Math.random() * pool.length) | 0];
+      /** @type {any} */
       const candidate = {
         route,
         paintVariant: Math.random() < 0.5 ? 0 : 1,

@@ -1,3 +1,4 @@
+// @ts-check
 import { sunlight } from './lighting.js';
 export const DAY_SECONDS = 1440,
   START_HOUR = 8;

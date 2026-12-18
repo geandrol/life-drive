@@ -1,3 +1,4 @@
+// @ts-check
 // Small deterministic repeating textures, in world metres. No external assets.
 export function makeTextures(ctx) {
   const tile = (base, seed, draw) => {

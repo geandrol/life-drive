@@ -1,3 +1,4 @@
+// @ts-check
 import { layoutEstablishment, paintEstablishment } from './establishment-art.js';
 import { interiorFrame, fixtureContains } from './interior-frame.js';
 import { pharmacyLayout, paintPharmacyFixture } from './pharmacy.js';

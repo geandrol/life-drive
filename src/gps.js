@@ -1,3 +1,4 @@
+// @ts-check
 import { drawMapIcon, mapIcons } from './map-icons.js';
 import { directions, projection } from './roads.js';
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -5,6 +6,9 @@ const key = (r, i) =>
   r.nodes?.[i] != null
     ? 'n' + r.nodes[i]
     : 'p' + (i ? r.q : r.p).map((n) => Math.round(n * 10)).join(':') + ':' + r.l;
+/**
+ * @param {(...args: any[]) => any} [inside]
+ */
 export function buildGPS(segments, inside = () => true) {
   const nodes = new Map(),
     edges = [],

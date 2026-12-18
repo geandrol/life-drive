@@ -1,3 +1,4 @@
+// @ts-check
 export function shuffledTracks(n, last = -1, random = Math.random) {
   const a = Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i > 0; i--) {

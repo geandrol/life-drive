@@ -1,3 +1,4 @@
+// @ts-check
 export const TANK = 50,
   INITIAL = 25,
   RESERVE = 5,

@@ -1,3 +1,4 @@
+// @ts-check
 // Local orthogonal coordinates follow the entrance facade, not the global map axes.
 export function interiorFrame(b, door) {
   const n = door.n,

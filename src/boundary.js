@@ -1,3 +1,4 @@
+// @ts-check
 // OSM relation 3049443. Shared outer ways, named by geographic side.
 const names = {
   228284916: 'Ferraz de Vasconcelos',

@@ -1,3 +1,4 @@
+// @ts-check
 import { projection } from './roads.js';
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);

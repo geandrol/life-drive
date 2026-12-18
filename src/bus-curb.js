@@ -1,3 +1,4 @@
+// @ts-check
 import { projection, directions, laneCount } from './roads.js';
 // The GTFS shape is retained as longitudinal reference; lateral position is inferred from OSM.
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));

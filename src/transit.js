@@ -1,3 +1,4 @@
+// @ts-check
 import { drawUrbanBus } from './vehicle-art.js';
 // Simulated rail service on connected OSM rail geometry, not a timetable.
 export function railRoutes(rails) {
@@ -97,6 +98,9 @@ export function makeTrains(rails, stations = []) {
     };
   });
 }
+/**
+ * @param {(...args: any[]) => any} [onStop]
+ */
 export function stepTrains(trains, dt, onStop = () => {}) {
   for (const t of trains) {
     if (t.wait > 0) {

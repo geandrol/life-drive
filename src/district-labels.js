@@ -1,3 +1,4 @@
+// @ts-check
 // District label anchors derived from individual OSM district polygons, not the combined boundary.
 export function districtLabels(data, project) {
   const result = [];
@@ -31,6 +32,7 @@ export function districtLabels(data, project) {
         cy += (a[1] + b[1]) * k;
       }
       if (Math.abs(area) < 1) continue;
+      /** @param {number[]} point */
       const inside = ([x, y]) => {
         let yes = false;
         for (let i = 1; i < ring.length; i++) {

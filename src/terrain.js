@@ -1,3 +1,4 @@
+// @ts-check
 export function makeTerrain(d) {
   if (
     d.schema !== 1 ||

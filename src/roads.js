@@ -1,3 +1,4 @@
+// @ts-check
 const yes = new Set(['yes', '1', 'true']),
   no = new Set(['no', '0', 'false']);
 export function directions(t) {

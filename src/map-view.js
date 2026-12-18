@@ -1,3 +1,4 @@
+// @ts-check
 export function fitMap(bounds, w, h) {
   return {
     x: (bounds[0] + bounds[2]) / 2,

@@ -1,3 +1,4 @@
+// @ts-check
 // Precompute terrain illumination and contours once per imported DEM.
 export function hillshade(gx, gy) {
   const norm = Math.hypot(gx, gy, 1);

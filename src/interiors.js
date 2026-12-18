@@ -1,3 +1,4 @@
+// @ts-check
 const supported = new Set([
   'market',
   'pharmacy',

@@ -1,3 +1,4 @@
+// @ts-check
 import { followingGap } from './vehicle-collision.js';
 export const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 export function turnSpeed(angle, distance = 10) {

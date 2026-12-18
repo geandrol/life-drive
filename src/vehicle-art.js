@@ -1,3 +1,4 @@
+// @ts-check
 import { paintVehicleDamage } from './vehicle-damage-art.js';
 // Original top-down vector vehicles, dimensions in metres.
 export const models = {

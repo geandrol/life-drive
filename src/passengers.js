@@ -1,3 +1,4 @@
+// @ts-check
 import { planWalk, makeWalker } from './pedestrians.js';
 export function collectStations(data, project, inside) {
   const out = [];

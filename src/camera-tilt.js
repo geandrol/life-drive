@@ -1,3 +1,4 @@
+// @ts-check
 export const CAMERA_TILT = 15;
 export function cameraProjection(degrees = CAMERA_TILT) {
   const rad = (degrees * Math.PI) / 180;

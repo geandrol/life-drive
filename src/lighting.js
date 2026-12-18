@@ -1,3 +1,4 @@
+// @ts-check
 import { buildingHeight } from './camera-tilt.js';
 // Direction points away from the sun, in world metres. Shared by future day/night cycle.
 export function sunlight(azimuth = 125, elevation = 52) {

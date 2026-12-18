@@ -1,3 +1,4 @@
+// @ts-check
 import { findDoor } from './world-interiors.js';
 import { projection } from './roads.js';
 export const MONTH_SECONDS = 30 * 1440,
@@ -28,6 +29,9 @@ export function houseArea(p) {
   }
   return Math.abs(a) / 2;
 }
+/**
+ * @param {(...args: any[]) => any} [allowed]
+ */
 export function selectHouses(buildings, roadsAt, allowed = () => true) {
   const out = [],
     cells = new Map();

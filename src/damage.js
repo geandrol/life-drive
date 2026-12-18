@@ -1,3 +1,4 @@
+// @ts-check
 const hitZones = ['front', 'rear', 'left', 'right'];
 export function vehicleCondition(saved) {
   const health = Number.isFinite(saved?.health) ? Math.max(0, Math.min(100, saved.health)) : 100;

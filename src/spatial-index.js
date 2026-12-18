@@ -1,3 +1,4 @@
+// @ts-check
 // Static point index: each object belongs to exactly one cell.
 export function pointIndex(items, point, size = 128) {
   const cells = new Map();

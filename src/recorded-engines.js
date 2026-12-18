@@ -1,3 +1,4 @@
+// @ts-check
 // Local CC0 engine recordings. Playback pitch tracks the simulated gearbox.
 export const engineAssets = {
   car: 'car.ogg',

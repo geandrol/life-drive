@@ -1,5 +1,9 @@
+// @ts-check
 import { projection, directions } from './roads.js';
 // Match stop to a surface road aligned with the actual service direction.
+/**
+ * @param {(...args: any[]) => any} [allowed]
+ */
 export function placeStop(original, base, candidates, allowed = () => true) {
   let best = null;
   for (const r of candidates) {

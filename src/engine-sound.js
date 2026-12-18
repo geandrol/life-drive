@@ -1,3 +1,4 @@
+// @ts-check
 // Original harmonic engine models, not recordings. Fundamental = firing pulses/s.
 const profiles = {
   car: {

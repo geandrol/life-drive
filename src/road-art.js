@@ -1,3 +1,4 @@
+// @ts-check
 import { directions, projection } from './roads.js';
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
@@ -117,6 +118,9 @@ export function roadDetails(o) {
   }
   return out;
 }
+/**
+ * @param {(...args: any[]) => any} [clear]
+ */
 export function drawRoadDetails(g, o, b, zoom, clear = () => true) {
   if (zoom < 3) return;
   const s = (o.roadStyle ??= roadStyle(o));

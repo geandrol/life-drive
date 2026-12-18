@@ -1,3 +1,4 @@
+// @ts-check
 import { projection } from './roads.js';
 import { logoFor } from './logos.js';
 const local = (c, a, u, v) => [

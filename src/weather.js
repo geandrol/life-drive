@@ -1,3 +1,4 @@
+// @ts-check
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const profiles = { clear: [0, 0, 0], rain: [0.6, 0.08, 0], storm: [1, 0.18, 1], fog: [0, 0.72, 0] };
 export const WEATHER_NAMES = {

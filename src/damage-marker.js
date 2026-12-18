@@ -1,3 +1,4 @@
+// @ts-check
 export function damageMarker(state) {
   if (!Number.isFinite(state?.health)) return null;
   const health = Math.max(0, Math.min(100, state.health));

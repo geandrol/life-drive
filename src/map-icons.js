@@ -1,3 +1,4 @@
+// @ts-check
 export const mapIcons = Object.freeze({
   house: '🏠',
   market: '🛒',

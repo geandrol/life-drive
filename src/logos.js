@@ -1,3 +1,4 @@
+// @ts-check
 // Only locally stored, explicitly approved brand assets are accepted.
 const approved = new Map(),
   images = new Map();

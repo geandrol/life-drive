@@ -1,3 +1,4 @@
+// @ts-check
 // Deterministic decorative art. All roof details clipped to the original OSM footprint.
 const palettes = {
   home: ['#d9c2a1', '#c8a58b', '#d7d3b9', '#a9b8aa', '#c5b9cb', '#d1b18e', '#b3c7d1'],

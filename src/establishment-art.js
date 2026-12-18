@@ -1,3 +1,4 @@
+// @ts-check
 // Top-down procedural image and independent solid furniture geometry.
 const palettes = {
   market: ['#e6e5d8', '#26764f'],

@@ -1,3 +1,4 @@
+// @ts-check
 // Original orthographic 2D artwork inspired by a Brazilian pharmacy floor plan.
 export const pharmacyStyles = [
   { name: 'Clássica', accent: '#c12e36', floor: '#e8e5de', shelf: '#f5f6f4', seat: '#365d91' },
