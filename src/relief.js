@@ -66,7 +66,7 @@ export function buildRelief(t) {
       if (!z.every(Number.isFinite)) continue;
       const s = hillshade((z[1] - z[0]) / ((r - l) * t.step), (z[3] - z[2]) / ((d - u) * t.step));
       const v = s < 0 ? 12 : 250;
-      im.data.set([v, v, v, Math.min(155, Math.round(Math.abs(s) * 440))], k * 4);
+      im.data.set([v, v, v, Math.min(185, Math.round(Math.abs(s) * 560))], k * 4);
     }
   g.putImageData(im, 0, 0);
   return { c, t, lines: contourSegments(t) };

@@ -128,6 +128,7 @@ import {
 } from './storefront.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
+import { buildSlopeMarks, drawSlopeMarks, inclineLevel } from './slope-marks.js';
 import {
   makeTerrain,
   altitude,
@@ -220,7 +221,8 @@ let roads = [],
 const audio = new GameAudio();
 let audioThrottle = 0;
 let terrain = null,
-  relief = null;
+  relief = null,
+  slopeIndex = null;
 let ride = null,
   requested = false,
   lastRideStop = null,
@@ -618,16 +620,19 @@ async function load() {
     await loadingStage(65, 'Preparando relevo');
     terrain = null;
     relief = null;
+    slopeIndex = null;
     try {
       const e = await fetch('/maps/elevation.json');
       if (!e.ok) throw Error('Sem relevo');
       terrain = makeTerrain(await e.json());
       relief = buildRelief(terrain);
+      slopeIndex = pointIndex(buildSlopeMarks(segments, terrain), (m) => [m.x, m.y], 128);
       makeMini();
       $('status').textContent += ' · Relevo ' + terrain.source + ' (' + terrain.step + ' m)';
     } catch (e) {
       terrain = null;
       relief = null;
+      slopeIndex = null;
       makeMini();
       $('status').textContent += ' · Relevo indisponível: ' + e.message;
     }
@@ -1880,6 +1885,24 @@ function render() {
         }
       }
     }
+    // Ladeiras: setas no asfalto apontando para o alto (a partir de 8 % de inclinação).
+    if (
+      l === 0 &&
+      slopeIndex &&
+      zoom >= 3.5 &&
+      mode !== 'interior' &&
+      $('relief-mode').value !== 'off'
+    )
+      drawSlopeMarks(
+        ctx,
+        nearby(
+          slopeIndex,
+          (b[0] + b[2]) / 2,
+          (b[1] + b[3]) / 2,
+          Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 10,
+        ),
+        b,
+      );
     if (l === 0) {
       if (lighting && light.alpha > 0.005) {
         drawWorldShadows(ctx, visible, projection, W, H, dpr, x, y, zoom, light);
@@ -2969,6 +2992,16 @@ function frame(now) {
       $('speed').textContent = Math.round(Math.abs(v) * 3.6) + ' km/h';
       const elev = altitude(terrain, x, y),
         slope = grade(terrain, x, y, a, mode === 'walk' ? 0 : current?.l || 0);
+      const inc = $('incline');
+      if (slope === null || elev === null || mode === 'interior' || mode === 'ride')
+        inc.hidden = true;
+      else {
+        const level = inclineLevel(slope);
+        inc.hidden = level === 'flat';
+        inc.className = 'incline-' + level;
+        inc.textContent = (slope > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(slope) * 100) + '%';
+        inc.title = slope > 0 ? 'Subida' : 'Descida';
+      }
       $('elevation').textContent =
         elev === null
           ? 'Relevo não importado'
