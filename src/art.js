@@ -1,5 +1,6 @@
 // @ts-check
 // Small deterministic repeating textures, in world metres. No external assets.
+import { placeSubtype } from './storefront.js';
 // Texturas em src/textures.js (alta resolução, sem emenda na repetição).
 export { makeTextures } from './textures.js';
 export function roofType(t, seed) {
@@ -81,6 +82,7 @@ export function collectPlaces(data, project, inside) {
     out.push({
       p,
       kind,
+      sub: placeSubtype(t, t.name || ''),
       name: t.name || t.brand || kind[1],
       brand: t.brand || null,
       named: !!(t.name || t.brand),

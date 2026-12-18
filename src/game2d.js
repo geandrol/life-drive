@@ -117,6 +117,7 @@ import {
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
 import { sidewalkAt, curbBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
+import { storeStyle, drawStorefront, drawRoofMark } from './storefront.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import {
@@ -147,7 +148,7 @@ import {
   drawTrack,
 } from './transit.js';
 import { loadLogos } from './logos.js';
-import { attachSigns, drawSign, drawTree, signage, insidePoly } from './urban.js';
+import { attachSigns, attachDoorSigns, drawSign, drawTree, signage, insidePoly } from './urban.js';
 import {
   directions,
   laneCount,
@@ -493,6 +494,7 @@ async function ingest(data) {
         list.push(...(grid.get(Math.floor(X / 40) + i + ',' + (Math.floor(Y / 40) + j)) || []));
     return list;
   });
+  attachDoorSigns(places);
   await yieldLoading('Preparando imóveis');
   houses = selectHouses(
     buildings,
@@ -1601,6 +1603,8 @@ function render() {
     }
   }
   if (relief && $('relief-mode').value !== 'off') drawShade(ctx, relief);
+  const storefronts = [],
+    doors = [];
   for (const o of visible
     .filter((o) => o.kind === 'building')
     .sort((a, b) => a.box[3] - b.box[3])) {
@@ -1630,25 +1634,23 @@ function render() {
         : { clay: '#b87e64', metal: '#9ba7aa', concrete: '#aaa79e', commercial: '#81929a' }[o.roof];
     ctx.fill();
     if (detailed) drawRoofDetails(ctx, o, zoom, style);
+    const place = o.interiorPlace || o.signPlace;
+    if (place) drawRoofMark(ctx, o, storeStyle(place), place.named ? place.name : '', zoom);
     path(ctx, o, true);
     ctx.strokeStyle = '#786c60';
     ctx.lineWidth = 0.5;
     ctx.stroke();
     if (o.sign) drawSign(ctx, o.sign, zoom);
     ctx.restore();
-    if (o.interiorPlace && zoom >= 2.5)
-      drawDoor(
-        ctx,
-        o.interiorPlace.interior.door,
-        zoom,
-        o.interiorPlace.kind[0] === 'house'
-          ? (housing.contracts[o.interiorPlace.id]
-              ? 'SUA CASA'
-              : o.interiorPlace.offer === 'rent'
-                ? 'ALUGA-SE'
-                : 'VENDE-SE') + ' · E'
-          : undefined,
-      );
+    // Toldos e mesinhas ficam sobre a calçada: são desenhados depois das ruas (abaixo).
+    // Câmera inclinada: em fachada virada para baixo da tela (visível) o toldo fica a meia
+    // altura da parede; em fachada virada para cima, na borda do telhado deslocado.
+    if (o.interiorPlace?.interior?.door && detailed)
+      storefronts.push({
+        o,
+        lift: lift * (o.interiorPlace.interior.door.n[1] < 0 ? 1 : 0.5),
+      });
+    if (o.interiorPlace && zoom >= 2.5) doors.push(o.interiorPlace);
   }
   const underDeck = (X, Y, L) => coveredByDeck(X, Y, L, streetRoadsAt(X, Y));
   // Camada de desenho dos veículos: sobe para a camada da ponte perto das emendas.
@@ -1824,6 +1826,33 @@ function render() {
       drawPlayer(ctx, x, y, a, walkPhase, zoom);
     }
   }
+  for (const { o, lift } of storefronts) {
+    ctx.save();
+    ctx.translate(0, -lift);
+    drawStorefront(
+      ctx,
+      o,
+      o.interiorPlace.interior.door,
+      storeStyle(o.interiorPlace),
+      zoom,
+      Number(o.id) || 0,
+    );
+    ctx.restore();
+  }
+  // Etiquetas de entrada por cima dos toldos.
+  for (const place of doors)
+    drawDoor(
+      ctx,
+      place.interior.door,
+      zoom,
+      place.kind[0] === 'house'
+        ? (housing.contracts[place.id]
+            ? 'SUA CASA'
+            : place.offer === 'rent'
+              ? 'ALUGA-SE'
+              : 'VENDE-SE') + ' · E'
+        : undefined,
+    );
   ctx.save();
   ctx.beginPath();
   ctx.rect(b[0] - 100, b[1] - 100, b[2] - b[0] + 200, b[3] - b[1] + 200);

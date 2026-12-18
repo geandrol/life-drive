@@ -1,5 +1,6 @@
 // @ts-check
 import { logoFor } from './logos.js';
+import { storeStyle } from './storefront.js';
 // Original in-game signage, not official brand artwork.
 const brands = {
   fuel: ['ViaCheia', ' #e5b23b', '#263c43', 'drop'],
@@ -18,19 +19,20 @@ const civic = {
   parking: ['#455767', '#fff', 'P'],
 };
 export function signage(o) {
-  const b = brands[o.kind[0]],
-    q = civic[o.kind[0]] || ['#425f53', '#fff', 'bag'];
-  const name = o.brand || (o.named ? o.name : null);
-  if (b)
-    return {
-      name: name || b[0],
-      brand: name,
-      bg: b[1].trim(),
-      fg: b[2],
-      symbol: b[3],
-      fiction: !name,
-    };
-  return { name: o.name, bg: q[0], fg: q[1], symbol: q[2], fiction: false };
+  // Cores e símbolo pelo tipo/subtipo (storefront.js); nome do OSM ou, sem nome,
+  // um nome fictício por tipo (lojas) ou o nome do tipo (padaria, escola…).
+  const style = storeStyle(o),
+    b = brands[o.kind[0]],
+    name = o.brand || (o.named ? o.name : null),
+    fallback = o.sub ? style.label : b ? b[0] : civic[o.kind[0]] ? o.name : style.label;
+  return {
+    name: name || fallback,
+    brand: name,
+    bg: style.bg,
+    fg: style.fg,
+    symbol: style.symbol,
+    fiction: !name && !!b && !o.sub,
+  };
 }
 export function insidePoly(p, poly) {
   let yes = false;
@@ -84,7 +86,45 @@ export function attachSigns(places, tiles) {
       continue;
     if (best.sign) continue;
     best.sign = { ...signage(o), center, w, h };
+    best.signPlace = o;
     o.roofSign = true;
+  }
+}
+/**
+ * Letreiro junto à porta para estabelecimentos que ficaram sem letreiro no telhado:
+ * alinhado à parede da fachada, recuado para dentro do prédio e reduzido até caber.
+ * Rode depois de attachInteriors (precisa da porta).
+ * @param {any[]} places
+ */
+export function attachDoorSigns(places) {
+  for (const o of places) {
+    const b = o.interior?.building,
+      door = o.interior?.door;
+    if (!b || !door || b.sign || o.kind[0] === 'house') continue;
+    const ux = Math.cos(door.angle),
+      uy = Math.sin(door.angle),
+      [nx, ny] = door.n;
+    for (const scale of [1, 0.8, 0.62, 0.48]) {
+      const w = 9 * scale,
+        h = 2.4 * scale,
+        back = h / 2 + 1.8,
+        center = [door.mid[0] - nx * back, door.mid[1] - ny * back];
+      const corners = [-1, 1].flatMap((i) =>
+        [-1, 1].map((j) => [
+          center[0] + (ux * i * w) / 2 + (nx * j * h) / 2,
+          center[1] + (uy * i * w) / 2 + (ny * j * h) / 2,
+        ]),
+      );
+      if (!corners.every((c) => insidePoly(c, b.p))) continue;
+      // texto sempre de pé
+      let angle = door.angle;
+      if (angle > Math.PI / 2) angle -= Math.PI;
+      if (angle <= -Math.PI / 2) angle += Math.PI;
+      b.sign = { ...signage(o), center, w, h, angle };
+      b.signPlace = o;
+      o.roofSign = true;
+      break;
+    }
   }
 }
 function symbol(g, s) {
@@ -144,6 +184,121 @@ function symbol(g, s) {
       g.moveTo(-0.35, -0.35);
       g.lineTo(0.35, 0.35);
       break;
+    case 'coin':
+      g.arc(0, 0, 0.43, 0, Math.PI * 2);
+      g.stroke();
+      g.font = 'bold 0.6px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('$', 0, 0.03);
+      return;
+    case 'P':
+      g.font = 'bold 0.95px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('P', 0, 0.05);
+      return;
+    case 'bread':
+      g.ellipse(0, 0.05, 0.48, 0.3, 0, 0, Math.PI * 2);
+      g.moveTo(-0.2, -0.18);
+      g.lineTo(-0.08, 0.25);
+      g.moveTo(0.05, -0.22);
+      g.lineTo(0.17, 0.22);
+      break;
+    case 'meat':
+      g.ellipse(-0.08, 0, 0.36, 0.28, -0.4, 0, Math.PI * 2);
+      g.moveTo(0.2, 0.15);
+      g.lineTo(0.45, 0.4);
+      break;
+    case 'brick':
+      g.rect(-0.46, -0.3, 0.92, 0.6);
+      g.moveTo(-0.46, 0);
+      g.lineTo(0.46, 0);
+      g.moveTo(0, -0.3);
+      g.lineTo(0, 0);
+      g.moveTo(-0.23, 0);
+      g.lineTo(-0.23, 0.3);
+      g.moveTo(0.23, 0);
+      g.lineTo(0.23, 0.3);
+      break;
+    case 'shirt':
+      g.moveTo(-0.2, -0.42);
+      g.lineTo(-0.48, -0.25);
+      g.lineTo(-0.36, 0);
+      g.lineTo(-0.25, -0.06);
+      g.lineTo(-0.25, 0.45);
+      g.lineTo(0.25, 0.45);
+      g.lineTo(0.25, -0.06);
+      g.lineTo(0.36, 0);
+      g.lineTo(0.48, -0.25);
+      g.lineTo(0.2, -0.42);
+      g.quadraticCurveTo(0, -0.25, -0.2, -0.42);
+      break;
+    case 'shield':
+      g.moveTo(0, -0.48);
+      g.lineTo(0.42, -0.3);
+      g.quadraticCurveTo(0.4, 0.25, 0, 0.5);
+      g.quadraticCurveTo(-0.4, 0.25, -0.42, -0.3);
+      g.closePath();
+      break;
+    case 'key':
+      g.arc(-0.22, 0, 0.22, 0, Math.PI * 2);
+      g.moveTo(0, 0);
+      g.lineTo(0.48, 0);
+      g.moveTo(0.34, 0);
+      g.lineTo(0.34, 0.18);
+      break;
+    case 'glasses':
+      g.arc(-0.24, 0.05, 0.19, 0, Math.PI * 2);
+      g.moveTo(0.43, 0.05);
+      g.arc(0.24, 0.05, 0.19, 0, Math.PI * 2);
+      g.moveTo(-0.05, 0.02);
+      g.lineTo(0.05, 0.02);
+      break;
+    case 'scissors':
+      g.arc(-0.25, 0.3, 0.15, 0, Math.PI * 2);
+      g.moveTo(0.4, 0.3);
+      g.arc(0.25, 0.3, 0.15, 0, Math.PI * 2);
+      g.moveTo(-0.15, 0.18);
+      g.lineTo(0.3, -0.48);
+      g.moveTo(0.15, 0.18);
+      g.lineTo(-0.3, -0.48);
+      break;
+    case 'mail':
+      g.rect(-0.46, -0.3, 0.92, 0.6);
+      g.moveTo(-0.46, -0.3);
+      g.lineTo(0, 0.08);
+      g.lineTo(0.46, -0.3);
+      break;
+    case 'sofa':
+      g.rect(-0.42, -0.1, 0.84, 0.35);
+      g.moveTo(-0.32, -0.1);
+      g.lineTo(-0.32, -0.35);
+      g.lineTo(0.32, -0.35);
+      g.lineTo(0.32, -0.1);
+      g.moveTo(-0.42, 0.25);
+      g.lineTo(-0.42, 0.4);
+      g.moveTo(0.42, 0.25);
+      g.lineTo(0.42, 0.4);
+      break;
+    case 'people':
+      g.arc(-0.2, -0.22, 0.14, 0, Math.PI * 2);
+      g.moveTo(0.34, -0.22);
+      g.arc(0.2, -0.22, 0.14, 0, Math.PI * 2);
+      g.moveTo(-0.44, 0.42);
+      g.quadraticCurveTo(-0.2, -0.05, 0.04, 0.42);
+      g.moveTo(-0.04, 0.42);
+      g.quadraticCurveTo(0.2, -0.05, 0.44, 0.42);
+      break;
+    case 'cup':
+      g.rect(-0.32, -0.25, 0.5, 0.6);
+      g.moveTo(0.18, -0.1);
+      g.quadraticCurveTo(0.45, -0.05, 0.18, 0.2);
+      g.moveTo(-0.15, -0.45);
+      g.lineTo(-0.1, -0.33);
+      g.moveTo(0.02, -0.45);
+      g.lineTo(0.07, -0.33);
+      break;
     default:
       g.arc(0, 0, 0.43, 0, Math.PI * 2);
   }
@@ -153,6 +308,7 @@ export function drawSign(g, s, zoom) {
   if (zoom < 2.8) return;
   g.save();
   g.translate(...s.center);
+  if (s.angle) g.rotate(s.angle);
   const { w, h } = s;
   const im = logoFor(s.brand);
   if (im) {
