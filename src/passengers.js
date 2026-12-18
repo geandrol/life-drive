@@ -4,9 +4,12 @@ export function collectStations(data, project, inside) {
   const out = [];
   for (const e of data.elements) {
     const t = e.tags || {};
+    // Estações: railway=station/halt, public_transport=station com train=yes ou, quando o
+    // mapa só tem o prédio (caso da CPTM Guaianases), building=train_station.
     if (
       !['station', 'halt'].includes(t.railway) &&
-      !(t.public_transport === 'station' && t.train === 'yes')
+      !(t.public_transport === 'station' && t.train === 'yes') &&
+      t.building !== 'train_station'
     )
       continue;
     let p;
