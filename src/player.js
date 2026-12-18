@@ -16,6 +16,14 @@ export function pointInPolygon(x, y, p) {
   }
   return hit;
 }
+/**
+ * Teste rápido e exato: um ponto fora da caixa [minX, minY, maxX, maxY] ampliada por r
+ * não pode estar dentro nem a menos de r do polígono. Use antes de nearPolygon.
+ * @param {number[]} box
+ */
+export function nearBox(box, x, y, r = 0.35) {
+  return x >= box[0] - r && y >= box[1] - r && x <= box[2] + r && y <= box[3] + r;
+}
 export function nearPolygon(x, y, p, r = 0.35) {
   if (pointInPolygon(x, y, p)) return true;
   for (let i = 0; i < p.length; i++) {

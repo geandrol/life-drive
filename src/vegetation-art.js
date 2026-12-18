@@ -1,6 +1,6 @@
 // @ts-check
 import { shadowOffset } from './lighting.js';
-import { pointInPolygon, nearPolygon } from './player.js';
+import { pointInPolygon, nearPolygon, nearBox } from './player.js';
 import { projection } from './roads.js';
 const hash = (n) => {
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
@@ -60,7 +60,13 @@ export function parkPlants(park, b, allowed = () => true, spacing = 9) {
 export function clearPlant(p, roads, buildings, rails, zones, protectedPoints, props) {
   if (roads.some((r) => r.l === 0 && projection(p.x, p.y, r).distance < r.w / 2 + p.r + 0.5))
     return false;
-  if (buildings.some((o) => nearPolygon(p.x, p.y, o.p, p.r + 0.3))) return false;
+  if (
+    buildings.some(
+      (o) =>
+        (!o.box || nearBox(o.box, p.x, p.y, p.r + 0.3)) && nearPolygon(p.x, p.y, o.p, p.r + 0.3),
+    )
+  )
+    return false;
   for (const o of rails) {
     if (o.l !== 0) continue;
     for (let i = 1; i < o.p.length; i++)

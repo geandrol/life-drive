@@ -1,4 +1,5 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { encodeMap, decodeMap } from '../src/map-format.js';
 const endpoints = process.env.OVERPASS_URL
   ? [process.env.OVERPASS_URL]
   : [
@@ -116,7 +117,7 @@ for (let i = 0; i < rows; i++)
     await sleep(4000);
   }
 const additional = { elements: [...elements.values()] };
-const existing = JSON.parse(await readFile('public/maps/guaianases.json', 'utf8'));
+const existing = decodeMap(JSON.parse(await readFile('public/maps/guaianases.map.json', 'utf8')));
 const unique = new Map(existing.elements.map((e) => [e.type + ':' + e.id, e]));
 for (const e of additional.elements) unique.set(e.type + ':' + e.id, e);
 const data = { ...existing, elements: [...unique.values()], coverage: ['Guaianases', 'Lajeado'] };
@@ -129,6 +130,6 @@ const roads = data.elements.filter((e) => e.type === 'way' && e.tags?.highway).l
 const buildings = data.elements.filter((e) => e.type === 'way' && e.tags?.building).length;
 if (!roads || !buildings) throw Error('Mapa incompleto');
 await mkdir('public/maps', { recursive: true });
-await writeFile('public/maps/guaianases.json', JSON.stringify(data));
+await writeFile('public/maps/guaianases.map.json', JSON.stringify(encodeMap(data)));
 await writeFile('public/maps/boundary-osm.json', JSON.stringify(boundary));
 console.log({ roads, buildings, elements: data.elements.length });

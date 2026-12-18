@@ -1,3 +1,4 @@
+import { decodeMap } from './map-format.js';
 import { pointIndex, nearby, pixelRatio, adaptiveRatio } from './spatial-index.js';
 import {
   selectHouses,
@@ -102,7 +103,7 @@ import {
   vehicleSize,
   vehicleGap,
 } from './vehicle-art.js';
-import { walkingVector, nearPolygon, exitPosition, drawPlayer } from './player.js';
+import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
 import { collectStations, exchangePassengers } from './passengers.js';
 import { buildRelief, drawShade, drawContours } from './relief.js';
 import {
@@ -306,7 +307,12 @@ function rebuildStreetProps() {
       )
         return true;
       for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
-        if (o.kind === 'building' && nearPolygon(X, Y, o.p, r + 0.3)) return true;
+        if (
+          o.kind === 'building' &&
+          nearBox(o.box, X, Y, r + 0.3) &&
+          nearPolygon(X, Y, o.p, r + 0.3)
+        )
+          return true;
         if (o.kind === 'rail' && o.l === 0)
           for (let i = 1; i < o.p.length; i++)
             if (roadProjection(X, Y, { p: o.p[i - 1], q: o.p[i] }).distance < r + 2.5) return true;
@@ -320,7 +326,7 @@ function rebuildStreetProps() {
 }
 function buildingsNear(X, Y) {
   return (tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
-    (o) => o.kind === 'building' && nearPolygon(X, Y, o.p, 0.3),
+    (o) => o.kind === 'building' && nearBox(o.box, X, Y, 0.3) && nearPolygon(X, Y, o.p, 0.3),
   );
 }
 async function ingest(data) {
@@ -456,7 +462,7 @@ async function ingest(data) {
       boundary.inside(X, Y) &&
       !(tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
         (o) =>
-          (o.kind === 'building' && nearPolygon(X, Y, o.p, 0.4)) ||
+          (o.kind === 'building' && nearBox(o.box, X, Y, 0.4) && nearPolygon(X, Y, o.p, 0.4)) ||
           (o.kind === 'rail' &&
             o.l === 0 &&
             o.p.some(
@@ -548,11 +554,11 @@ async function load() {
   $('status').textContent = 'Carregando mapa publicado…';
   try {
     const [r, b] = await Promise.all([
-      fetch('/maps/guaianases.json'),
+      fetch('/maps/guaianases.map.json'),
       fetch('/maps/boundary-osm.json'),
     ]);
     if (!r.ok || !b.ok) throw Error('Falha no mapa ou limite');
-    const [bounds, data] = await Promise.all([b.json(), r.json()]);
+    const [bounds, data] = await Promise.all([b.json(), r.json().then(decodeMap)]);
     boundary = makeBoundary(bounds, project);
     districts = districtLabels(bounds, project);
     await loadingStage(38, 'Preparando ruas, construções, GPS e interiores');
@@ -596,7 +602,8 @@ async function load() {
           (X, Y) =>
             boundary.inside(X, Y) &&
             !(tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []).some(
-              (o) => o.kind === 'building' && nearPolygon(X, Y, o.p, 0.25),
+              (o) =>
+                o.kind === 'building' && nearBox(o.box, X, Y, 0.25) && nearPolygon(X, Y, o.p, 0.25),
             ),
         ),
         buses: [],
@@ -839,7 +846,7 @@ function canWalk(X, Y, ignoreCar = false) {
   if (pumpBlocked(serviceZones, X, Y)) return false;
   if (!boundary.inside(X, Y) || crossesExit(boundary, [x, y], [X, Y]).length) return false;
   for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
-    if (o.kind === 'building' && nearPolygon(X, Y, o.p)) return false;
+    if (o.kind === 'building' && nearBox(o.box, X, Y) && nearPolygon(X, Y, o.p)) return false;
     if (o.kind === 'rail' && o.l === 0 && o.t.railway === 'rail') {
       for (let i = 1; i < o.p.length; i++) {
         const p = o.p[i - 1],

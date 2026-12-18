@@ -25,10 +25,32 @@ export function makeBoundary(data, project) {
     ring.push(...p.slice(1));
   }
   if (!same(ring[0], ring.at(-1))) throw Error('Limite aberto');
+  // Ponto no polígono por contagem de cruzamentos. Só arestas cuja faixa vertical contém y
+  // podem cruzar, então elas são indexadas em faixas horizontais de BAND metros: o resultado
+  // é o mesmo do teste com todas as arestas, mas cada consulta olha só algumas.
+  const BAND = 25;
+  let minY = Infinity,
+    maxY = -Infinity;
+  for (const p of ring) {
+    minY = Math.min(minY, p[1]);
+    maxY = Math.max(maxY, p[1]);
+  }
+  /** @type {number[][]} */
+  const bands = Array.from({ length: Math.floor((maxY - minY) / BAND) + 1 }, () => []);
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const lo = Math.min(ring[i][1], ring[j][1]),
+      hi = Math.max(ring[i][1], ring[j][1]);
+    if (lo === hi) continue;
+    for (let k = Math.floor((lo - minY) / BAND); k <= Math.floor((hi - minY) / BAND); k++)
+      bands[k].push(i);
+  }
   function inside(x, y) {
+    const band = bands[Math.floor((y - minY) / BAND)];
+    if (!band) return false;
     let yes = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      let a = ring[i],
+    for (const i of band) {
+      const j = i === 0 ? ring.length - 1 : i - 1,
+        a = ring[i],
         b = ring[j];
       if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0])
         yes = !yes;
