@@ -43,16 +43,19 @@ export function gravityOnSlope(slope) {
   const g = clamp(Number.isFinite(slope) ? slope : 0, -0.35, 0.35);
   return g === 0 ? 0 : (-9.81 * g) / Math.hypot(1, g);
 }
-export function playerSpeed(v, throttle, brake, dt, slope) {
+export function playerSpeed(v, throttle, brake, dt, slope, perf = null) {
+  const accel = perf?.accel ?? 5,
+    top = perf?.top ?? 23,
+    reverse = perf?.reverse ?? 5;
   if (brake) {
-    const dec = 9 * dt;
+    const dec = (perf?.brake ?? 9) * dt;
     return Math.sign(v) * Math.max(0, Math.abs(v) - dec) || 0;
   }
   const gravity = gravityOnSlope(slope);
-  let next = v + (5 * throttle + gravity) * dt;
+  let next = v + (accel * throttle + gravity) * dt;
   if (!throttle && Math.abs(v) < 0.08 && Math.abs(gravity) < 0.2) return 0;
   next *= Math.exp(-dt * (throttle ? 0.13 : 1.1));
-  return clamp(next, -5, 23);
+  return clamp(next, -reverse, top);
 }
 export function slopeTarget(base, slope, kind = 'car') {
   const g = clamp(Number.isFinite(slope) ? slope : 0, -0.35, 0.35),

@@ -32,7 +32,14 @@ const look = (r) => ({
   hair: hair[(r() * hair.length) | 0],
   umbrella: umbrellas[(r() * umbrellas.length) | 0],
   bag: r() < 0.18,
+  ...gender(r),
 });
+// Mulheres e homens na rua; parte das mulheres com cabelo comprido (visto de cima, nas costas).
+const gender = (r) => {
+  const female = r() < 0.5;
+  return { female, longHair: female ? r() < 0.75 : r() < 0.05 };
+};
+export const personLook = look;
 
 /**
  * Quantas pessoas na rua em relação ao normal, pela hora e pela chuva.
@@ -469,7 +476,7 @@ export function pedestrianLimit(vehicle, people, angle) {
   }
   return target;
 }
-function drawPerson(g, p, stride, rain, seated) {
+export function drawPerson(g, p, stride, rain, seated) {
   g.fillStyle = '#21302566';
   g.beginPath();
   g.ellipse(0.18, 0.16, 0.5, 0.32, 0, 0, 7);
@@ -503,9 +510,15 @@ function drawPerson(g, p, stride, rain, seated) {
     }
     return;
   }
+  if (p.longHair) {
+    g.fillStyle = p.hair || '#2a1d16';
+    g.beginPath();
+    g.ellipse(0.05, 0, 0.2, 0.13, 0, 0, 7);
+    g.fill();
+  }
   g.fillStyle = p.skin;
   g.beginPath();
-  g.arc(0.23, 0, 0.19, 0, 7);
+  g.arc(0.23, 0, p.female ? 0.17 : 0.19, 0, 7);
   g.fill();
   g.fillStyle = p.hair || '#2a1d16';
   g.beginPath();

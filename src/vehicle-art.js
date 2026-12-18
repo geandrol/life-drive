@@ -3,6 +3,7 @@ import { paintVehicleDamage } from './vehicle-damage-art.js';
 import { carSprite, paintCar, tone } from './car-sprites.js';
 import { SPRITE_FOR_MODEL, drawSprite } from './vehicle-sprites.js';
 import { drawLivery, drawPoliceMarks } from './fleet.js';
+import { drawRider } from './riders.js';
 // Original top-down vector vehicles, dimensions in metres.
 export const models = {
   hatch: [3.8, 1.72, 0.28],
@@ -29,10 +30,11 @@ export const models = {
   cruiser: [2.35, 0.82, 0.3],
   sportbike: [2.05, 0.75, 0.32],
   trail: [2.25, 0.8, 0.3],
+  bike: [1.75, 0.62, 0.3],
 };
 export function chooseModel(moto, r = Math.random(), road = null) {
   const list = moto
-    ? ['moto', 'sportbike', 'cruiser', 'trail', 'scooter']
+    ? ['moto', 'moto', 'moto', 'sportbike', 'cruiser', 'trail', 'scooter', 'bike']
     : [
         'hatch',
         'hatch',
@@ -61,6 +63,9 @@ export function chooseModel(moto, r = Math.random(), road = null) {
   }
   return list[Math.min(list.length - 1, Math.floor(r * list.length))];
 }
+/** Motos e bicicletas (o piloto aparece, sai de lado ao ser roubado). */
+export const isTwoWheel = (m) =>
+  ['moto', 'scooter', 'cruiser', 'sportbike', 'trail', 'bike'].includes(m);
 export const isHeavy = (m) => ['boxtruck', 'flatbed', 'dump', 'tanker', 'semi'].includes(m);
 export function vehicleSize(m) {
   return models[m] || models.sedan;
@@ -117,6 +122,7 @@ export function drawRoadVehicle(
   time = 0,
   pitch = 0,
   livery = null,
+  rider = null,
 ) {
   const [L, W, R] = models[model] || models.sedan;
   const tilt = Math.max(-0.3, Math.min(0.3, Number.isFinite(pitch) ? pitch : 0));
@@ -147,12 +153,13 @@ export function drawRoadVehicle(
   if (spriteName && drawSprite(g, spriteName, color, L, W * 1.2)) {
     if (livery) drawLivery(g, livery, model, L, W);
     if (model === 'police') drawPoliceMarks(g, L, W, time);
+    if (rider) drawRider(g, rider, L, model);
     paintVehicleDamage(g, L, W, model, condition, time);
     pitchShade(g, L, W, tilt);
     g.restore();
     return;
   }
-  if (['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(model)) {
+  if (isTwoWheel(model)) {
     drawMoto(g, L, W, color, model);
     paintVehicleDamage(g, L, W, model, condition, time);
     pitchShade(g, L, W, tilt);

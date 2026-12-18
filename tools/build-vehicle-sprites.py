@@ -28,6 +28,13 @@ SPRITES = {
     'bus': ('bus.png', 'up', 11, 'white'),
     'train_head': ('train_a.png', 'up', 10, 'none'),
     'train_tail': ('train_b.png', 'down', 10, 'none'),
+    # pacote "Set motobike aerial view" (macrovector)
+    'sportbike': ('moto_0.png', 'up', 2.05, 'hue'),
+    'moto': ('moto_9.png', 'up', 2.0, 'hue'),
+    'trail': ('moto_11.png', 'up', 2.15, 'hue'),
+    'cruiser': ('moto_4.png', 'up', 2.1, 'hue'),
+    'scooter': ('moto_5.png', 'up', 1.85, 'hue'),
+    'bike': ('moto_13.png', 'up', 1.75, 'hue'),
 }
 items = []
 for name, (file, front, length, paint) in SPRITES.items():

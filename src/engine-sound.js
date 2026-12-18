@@ -66,6 +66,7 @@ const profiles = {
   },
 };
 export function engineKind(v = {}) {
+  if (v.model === 'bike') return 'bike'; // bicicleta: sem motor
   if (v.train) return 'train';
   if (v.bus) return 'bus';
   if (v.moto || ['moto', 'scooter', 'cruiser', 'sportbike', 'trail'].includes(v.model))
@@ -115,7 +116,7 @@ export function mixTraffic(sources, x, y, mode, ownEngine) {
           pan: Math.max(-1, Math.min(1, dx / Math.max(12, d))),
         };
       })
-      .filter((n) => n.gain > 0.015)
+      .filter((n) => n.gain > 0.015 && n.kind !== 'bike')
       .sort((a, b) => b.gain - a.gain)
       .slice(0, 4);
   const cap = mode === 'interior' ? 0.018 : ownEngine ? 0.075 : 0.15,

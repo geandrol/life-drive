@@ -9,7 +9,8 @@ test('area colors and known shared line', () => {
 });
 test('models have distinct dimensions and selection', () => {
   assert.notEqual(models.hatch[0], models.pickup[0]);
-  assert.equal(chooseModel(true, 0.9), 'scooter');
+  assert.equal(chooseModel(true, 0.9), 'bike');
+  assert.equal(chooseModel(true, 0.1), 'moto');
   assert.equal(chooseModel(false, 0), 'hatch');
 });
 import { tone, carShapes, carSprite } from '../src/car-sprites.js';
