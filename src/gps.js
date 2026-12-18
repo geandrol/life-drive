@@ -167,11 +167,27 @@ export function drawGPSRoute(g, points, z) {
 }
 export function drawRadar(
   g,
-  { W, H, x, y, a, roads, rails, places, stations = [], stops = [], parked = null, route, target },
+  {
+    W,
+    H,
+    x,
+    y,
+    a,
+    roads,
+    rails,
+    places,
+    stations = [],
+    stops = [],
+    parked = null,
+    route,
+    target,
+    rect = null,
+  },
 ) {
-  const size = Math.min(158, W * 0.32, H * 0.42),
-    X = W - size - 12,
-    Y = 62,
+  // rect: posição e tamanho vindos do layout (#radar-slot); sem ele, canto superior direito.
+  const size = rect ? rect.size : Math.min(158, W * 0.32, H * 0.42),
+    X = rect ? rect.x : W - size - 12,
+    Y = rect ? rect.y : 62,
     r = size / 2,
     z = size / 220;
   g.save();
