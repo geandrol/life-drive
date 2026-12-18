@@ -88,3 +88,33 @@ export function bindSecondary(el, getMode, onBrake, onCancel) {
   });
   return release;
 }
+
+/**
+ * Botão de segurar (acelerador): ativo enquanto o dedo está nele, só quando `enabled()`.
+ * @param {HTMLElement} el
+ * @param {() => boolean} enabled
+ * @param {(held: boolean) => void} onHold
+ */
+export function bindHold(el, enabled, onHold) {
+  let pointer = null;
+  const release = () => {
+    if (pointer === null) return;
+    const old = pointer;
+    pointer = null;
+    onHold(false);
+    if (el.hasPointerCapture(old)) el.releasePointerCapture(old);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (pointer !== null || e.button !== 0 || !enabled()) return;
+    e.preventDefault();
+    pointer = e.pointerId;
+    el.setPointerCapture(pointer);
+    onHold(true);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    el.addEventListener(ev, (/** @type {any} */ e) => {
+      if (e.pointerId === pointer) release();
+    });
+  window.addEventListener('blur', release);
+  return release;
+}
