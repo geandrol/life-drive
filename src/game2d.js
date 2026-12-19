@@ -1764,13 +1764,20 @@ function updateTraffic(dt) {
     b.d = Math.min(b.d, b.r.len);
     pos(b);
     unstick(b, dt, red, blocker);
+    // Ao destravar, só atravessa outro veículo do trânsito; carro do jogador, veículos
+    // largados e pedestres continuam sólidos.
     if (
       !b.dead &&
-      !squeezing &&
       movingCollision(
         old,
         b,
-        allVehicles.filter((t) => t !== b && Math.abs(t.x - b.x) < 40 && Math.abs(t.y - b.y) < 40),
+        allVehicles.filter(
+          (t) =>
+            t !== b &&
+            Math.abs(t.x - b.x) < 40 &&
+            Math.abs(t.y - b.y) < 40 &&
+            (!squeezing || !(t.r || t.route || t.bus)),
+        ),
       )
     ) {
       Object.assign(b, old);
@@ -1785,6 +1792,10 @@ function updateTraffic(dt) {
  * empatados); longe da vista, some depois de 20 s e o trânsito repõe.
  */
 let lastTrafficHorn = 0;
+/** Carro do jogador, veículo largado ou pedestre perto (o travamento pode ser por eles). */
+function solidNear(b) {
+  return obstacles().some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 9);
+}
 function unstick(b, dt, red, blocker) {
   if (b.squeeze > 0) b.squeeze -= dt;
   if (red || b.speed > 0.4) {
@@ -1816,7 +1827,7 @@ function unstick(b, dt, red, blocker) {
     b.rerouted = true;
   }
   // nunca atravessa o jogador nem pedestres: aí só buzina
-  const aiBlock = !blocker || blocker.t.r || blocker.t.route,
+  const aiBlock = blocker ? blocker.t.r || blocker.t.route : !solidNear(b),
     playerNear = mode !== 'ride' && mode !== 'interior' && Math.hypot(b.x - x, b.y - y) < 7;
   if (b.stuck > 9 && !(b.squeeze > 0) && aiBlock && !playerNear) {
     b.squeeze = 2.5;
