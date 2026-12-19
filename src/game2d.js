@@ -133,6 +133,7 @@ import { inclineLevel, terrainZoom } from './incline.js';
 import { loadVehicleSprites } from './vehicle-sprites.js';
 import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
 import { makeRider } from './riders.js';
+import { updateLaneChange } from './lane-change.js';
 import { handling, vehicleName, withArticle } from './handling.js';
 import { personLook, drawPerson } from './pedestrians.js';
 import {
@@ -1545,9 +1546,26 @@ function nextTrafficArc(b, r) {
 function pos(b) {
   const r = b.r,
     p = lanePosition(r, b.d, b.previousArc, b.nextArc);
-  b.x = p.x;
-  b.y = p.y;
+  // deslocamento lateral de troca de faixa/desvio (positivo = direita de quem anda)
+  const sh = b.shift || 0;
+  b.x = p.x - Math.sin(r.angle) * sh;
+  b.y = p.y + Math.cos(r.angle) * sh;
   b.l = r.s.l;
+}
+/** Semáforo fechado logo à frente na mesma direção (fila normal, não é para desviar). */
+function redAhead(b) {
+  if (!signalIndex) return false;
+  const c = Math.cos(b.r.angle),
+    s = Math.sin(b.r.angle);
+  return nearby(signalIndex, b.x, b.y, 70).some((h) => {
+    const ahead = (h.p[0] - b.x) * c + (h.p[1] - b.y) * s;
+    return (
+      ahead > 0 &&
+      ahead < 70 &&
+      Math.cos(h.angle - b.r.angle) > 0.8 &&
+      phase(h.group, simTime, h.offset) !== 'green'
+    );
+  });
 }
 function exchange(vehicle, stop, future) {
   if (vehicle === ride && requested && stop.id !== lastRideStop) leaveRide(stop);
@@ -1696,6 +1714,15 @@ function updateTraffic(dt) {
       if (!squeezing) target = Math.min(target, Math.max(0, (gap - 1.2) * 0.8));
     }
     if (squeezing) target = Math.min(target, 2.5);
+    // obstáculo parado na faixa: troca de faixa ou desvia pela contramão livre
+    const changing = updateLaneChange(
+      b,
+      dt,
+      blocker,
+      allVehicles.filter((t) => t !== b && Math.abs(t.x - b.x) < 50 && Math.abs(t.y - b.y) < 50),
+      redAhead(b),
+    );
+    if (changing && b.bypass && blocker && blocker.gap > 1.5) target = Math.max(target, 2);
     const remaining = redSignalClearance(
         b,
         signalIndex ? nearby(signalIndex, b.x, b.y, 45) : signals.heads,
@@ -2413,7 +2440,7 @@ function renderFrame() {
           drawVehicle(
             t.x,
             t.y,
-            t.r.angle,
+            t.r.angle + (t.yaw || 0),
             t.color,
             t.moto,
             false,
