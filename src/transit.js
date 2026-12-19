@@ -16,7 +16,7 @@ export function railRoutes(rails) {
       if (len < 0.1) continue;
       const a = r.nodes?.[i - 1] != null ? 'n' + r.nodes[i - 1] : key(p),
         b = r.nodes?.[i] != null ? 'n' + r.nodes[i] : key(q),
-        e = { p, q, a, b, len, l: r.l };
+        e = { p, q, a, b, len, l: r.l, name: r.t.name || '' };
       edges.push(e);
       for (const k of [a, b]) {
         if (!adj.has(k)) adj.set(k, []);
@@ -35,7 +35,7 @@ export function railRoutes(rails) {
       const forward = e.a === k,
         p = forward ? e.p : e.q,
         q = forward ? e.q : e.p;
-      parts.push({ p, q, l: e.l, len: e.len, start: length });
+      parts.push({ p, q, l: e.l, len: e.len, start: length, name: e.name });
       length += e.len;
       k = forward ? e.b : e.a;
       const options = (adj.get(k) || []).filter((n) => !used.has(n));
@@ -67,6 +67,24 @@ export function railPosition(route, d) {
     angle: Math.atan2(s.q[1] - s.p[1], s.q[0] - s.p[0]),
   };
 }
+/**
+ * Cores oficiais das linhas da CPTM (e do Metrô) pelo nome da via no OSM. Guaianases fica na
+ * Linha 11-Coral (Expresso Leste).
+ */
+export const LINE_COLORS = {
+  'Linha 7': '#ca016b', // Rubi
+  'Linha 8': '#97a098', // Diamante
+  'Linha 9': '#01a9a7', // Esmeralda
+  'Linha 10': '#049fc3', // Turquesa
+  'Linha 11': '#f04e23', // Coral
+  'Linha 12': '#083e89', // Safira
+  'Linha 13': '#00b352', // Jade
+  'Linha 3': '#ee372f', // Vermelha (Metrô)
+};
+export function lineColor(name = '') {
+  const m = /Linha\s*(\d+)/i.exec(name);
+  return (m && LINE_COLORS['Linha ' + Number(m[1])]) || null;
+}
 export function makeTrains(rails, stations = []) {
   return railRoutes(rails).map((route, i) => {
     const stops = [];
@@ -86,8 +104,14 @@ export function makeTrains(rails, stations = []) {
       if (best && best.d < 100)
         stops.push({ ...s, at: Math.max(34, Math.min(route.length - 34, best.at)) });
     }
+    // linha do trem: o nome mais comum entre os trechos da rota
+    const names = new Map();
+    for (const p of route.parts) if (p.name) names.set(p.name, (names.get(p.name) || 0) + p.len);
+    const line = [...names].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
     return {
       route,
+      line,
+      color: lineColor(line),
       stops,
       d: stops.length ? 34 : Math.min(route.length - 40, 70 + i * 100),
       dir: 1,
@@ -159,6 +183,13 @@ export function drawTrains(g, trains, layer, b) {
         g.translate(-5, 0);
         drawSprite(g, 'train_tail', null, 10, 3.2);
         g.restore();
+        // faixas na cor da linha (Coral na Linha 11) ao longo do teto e nas pontas
+        const lc = t.color || '#c8202b';
+        g.fillStyle = lc;
+        g.fillRect(-9.6, -1.42, 19.2, 0.24);
+        g.fillRect(-9.6, 1.18, 19.2, 0.24);
+        if (i === 1) g.fillRect(9.2, -1.1, 0.5, 2.2);
+        if (i === -1) g.fillRect(-9.7, -1.1, 0.5, 2.2);
         g.restore();
         continue;
       }
@@ -167,7 +198,7 @@ export function drawTrains(g, trains, layer, b) {
       g.beginPath();
       g.roundRect(-10, -1.5, 20, 3, i === 0 ? 0.2 : 0.65);
       g.fill();
-      g.fillStyle = colors[t.paint || 0];
+      g.fillStyle = t.color || colors[t.paint || 0];
       g.fillRect(-9.8, -1.45, 19.6, 0.45);
       g.fillRect(-9.8, 1, 19.6, 0.45);
       g.fillStyle = '#344d5d';
