@@ -854,6 +854,7 @@ function offroadMove(X, Y) {
     return { blocked: 'rail' };
   if (surf.kind !== 'road' && terminals.some((q) => insidePoly([X, Y], q)))
     return { blocked: 'terminal' };
+  if (surf.kind !== 'road' && vehicleHitsPlant(X, Y, a, pv.model)) return { blocked: 'tree' };
   if (pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
     return { blocked: 'person' };
   return surf;
@@ -1054,6 +1055,71 @@ function canWalk(X, Y, ignoreCar = false) {
   if (!ignoreCar && abandoned.some((o) => pointHitsVehicle(X, Y, o))) return false;
   return ![...traffic, ...official.buses].some((b) => b.l === 0 && pointHitsVehicle(X, Y, b));
 }
+/** A planta do parque existe (não cai em rua, prédio, trilho, posto…)? Fica em cache. */
+function plantAllowed(p) {
+  const key = p.x + ',' + p.y;
+  if (vegetationCache.has(key)) return vegetationCache.get(key);
+  const objects = tiles.get(Math.floor(p.x / 250) + ',' + Math.floor(p.y / 250)) || [];
+  const ok =
+    boundary.inside(p.x, p.y) &&
+    clearPlant(
+      p,
+      streetRoadsAt(p.x, p.y),
+      objects.filter((o) => o.kind === 'building'),
+      objects.filter((o) => o.kind === 'rail'),
+      serviceZones,
+      plantProtected,
+      streetProps,
+    );
+  if (vegetationCache.size > 20000) vegetationCache.clear();
+  vegetationCache.set(key, ok);
+  return ok;
+}
+// tronco das árvores e moita dos arbustos (flores rasteiras não seguram ninguém)
+const PLANT_SOLID = { broadleaf: 0.45, flowering: 0.4, palm: 0.35, shrub: 0.85 };
+/**
+ * Árvore ou arbusto em (X, Y), considerando um corpo de raio `body`. Segue o mesmo
+ * desenho da tela: plantas detalhadas ou a grade simples de árvores.
+ */
+function plantAt2(X, Y, body = 0) {
+  for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
+    if (o.kind !== 'green' || !nearBox(o.box, X, Y, 3)) continue;
+    if ($('detailed-vegetation').checked) {
+      for (const pl of parkPlants(o, [X - 3, Y - 3, X + 3, Y + 3], plantAllowed)) {
+        const r = PLANT_SOLID[pl.type];
+        if (r && Math.hypot(pl.x - X, pl.y - Y) < r + body) return pl;
+      }
+    } else {
+      const tx = Math.round(X / 13) * 13,
+        ty = Math.round(Y / 13) * 13,
+        seed = Math.abs(Math.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1;
+      if (seed > 0.36 && Math.hypot(tx - X, ty - Y) < 0.45 + body && insidePoly([tx, ty], o.p))
+        return { x: tx, y: ty, type: 'broadleaf' };
+    }
+  }
+  return null;
+}
+/** O veículo em (X, Y, ângulo) encosta numa árvore ou arbusto? (frente, cantos e meio) */
+function vehicleHitsPlant(X, Y, ang, model) {
+  const [L, W] = vehicleSize(model),
+    c = Math.cos(ang),
+    s = Math.sin(ang);
+  for (const [f, sd] of [
+    [0.5, 0],
+    [0.45, 0.45],
+    [0.45, -0.45],
+    [0, 0.5],
+    [0, -0.5],
+    [-0.45, 0.45],
+    [-0.45, -0.45],
+    [0, 0],
+  ]) {
+    const px = X + c * f * L - s * sd * W,
+      py = Y + s * f * L + c * sd * W;
+    if (plantAt2(px, py, 0.05)) return true;
+  }
+  return false;
+}
 /**
  * Objetos do mapa que o personagem não atravessa: postes, lixeiras, bancos, floreiras,
  * placas, semáforos e troncos de árvore dos parques.
@@ -1074,16 +1140,7 @@ function walkBlocked(X, Y) {
         py = h.p[1] + Math.cos(h.angle) * (h.w / 2 + 0.9);
       if (Math.hypot(px - X, py - Y) < 0.18 + body) return true;
     }
-  for (const o of tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || []) {
-    if (o.kind !== 'green' || !nearBox(o.box, X, Y, 3)) continue;
-    for (const pl of parkPlants(o, [X - 3, Y - 3, X + 3, Y + 3]))
-      if (
-        ['broadleaf', 'palm', 'flowering'].includes(pl.type) &&
-        vegetationCache.get(pl.x + ',' + pl.y) === true &&
-        Math.hypot(pl.x - X, pl.y - Y) < 0.35 + body
-      )
-        return true;
-  }
+  if (plantAt2(X, Y, body)) return true;
   return false;
 }
 function say(s) {
@@ -1764,13 +1821,20 @@ function updateTraffic(dt) {
     b.d = Math.min(b.d, b.r.len);
     pos(b);
     unstick(b, dt, red, blocker);
+    // Ao destravar, só atravessa outro veículo do trânsito; carro do jogador, veículos
+    // largados e pedestres continuam sólidos.
     if (
       !b.dead &&
-      !squeezing &&
       movingCollision(
         old,
         b,
-        allVehicles.filter((t) => t !== b && Math.abs(t.x - b.x) < 40 && Math.abs(t.y - b.y) < 40),
+        allVehicles.filter(
+          (t) =>
+            t !== b &&
+            Math.abs(t.x - b.x) < 40 &&
+            Math.abs(t.y - b.y) < 40 &&
+            (!squeezing || !(t.r || t.route || t.bus)),
+        ),
       )
     ) {
       Object.assign(b, old);
@@ -1785,6 +1849,10 @@ function updateTraffic(dt) {
  * empatados); longe da vista, some depois de 20 s e o trânsito repõe.
  */
 let lastTrafficHorn = 0;
+/** Carro do jogador, veículo largado ou pedestre perto (o travamento pode ser por eles). */
+function solidNear(b) {
+  return obstacles().some((o) => Math.hypot(o.x - b.x, o.y - b.y) < 9);
+}
 function unstick(b, dt, red, blocker) {
   if (b.squeeze > 0) b.squeeze -= dt;
   if (red || b.speed > 0.4) {
@@ -1816,7 +1884,7 @@ function unstick(b, dt, red, blocker) {
     b.rerouted = true;
   }
   // nunca atravessa o jogador nem pedestres: aí só buzina
-  const aiBlock = !blocker || blocker.t.r || blocker.t.route,
+  const aiBlock = blocker ? blocker.t.r || blocker.t.route : !solidNear(b),
     playerNear = mode !== 'ride' && mode !== 'interior' && Math.hypot(b.x - x, b.y - y) < 7;
   if (b.stuck > 9 && !(b.squeeze > 0) && aiBlock && !playerNear) {
     b.squeeze = 2.5;
@@ -2077,25 +2145,7 @@ function renderFrame() {
     ctx.fill();
     if (zoom >= 3) {
       if ($('detailed-vegetation').checked) {
-        for (const p of parkPlants(o, b, (p) => {
-          const key = p.x + ',' + p.y;
-          if (vegetationCache.has(key)) return vegetationCache.get(key);
-          const objects = tiles.get(Math.floor(p.x / 250) + ',' + Math.floor(p.y / 250)) || [];
-          const ok =
-            boundary.inside(p.x, p.y) &&
-            clearPlant(
-              p,
-              streetRoadsAt(p.x, p.y),
-              objects.filter((o) => o.kind === 'building'),
-              objects.filter((o) => o.kind === 'rail'),
-              serviceZones,
-              plantProtected,
-              streetProps,
-            );
-          if (vegetationCache.size > 20000) vegetationCache.clear();
-          vegetationCache.set(key, ok);
-          return ok;
-        }))
+        for (const p of parkPlants(o, b, plantAllowed))
           drawPlant(
             ctx,
             p,
