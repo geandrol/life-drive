@@ -137,6 +137,7 @@ import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
 import { makeRider } from './riders.js';
 import { updateLaneChange } from './lane-change.js';
 import { clipToRoads, ringArea } from './clip-buildings.js';
+import { isWaterway, isWaterArea, waterWidth, waterAt, drawWater } from './water.js';
 import { handling, vehicleName, withArticle } from './handling.js';
 import { personLook, drawPerson } from './pedestrians.js';
 import {
@@ -220,6 +221,7 @@ let roads = [],
   rails = [],
   greens = [],
   terminals = [],
+  waters = [],
   stationHalls = [],
   platforms = [],
   segments = [],
@@ -419,6 +421,7 @@ async function ingest(data) {
   rails = [];
   greens = [];
   terminals = [];
+  waters = [];
   stationHalls = [];
   platforms = [];
   segments = [];
@@ -518,6 +521,17 @@ async function ingest(data) {
     ) {
       // pátio pavimentado real (estacionamento, área do posto); só piso, sem colisão
       o.kind = 'lot';
+    } else if (isWaterway(t)) {
+      // rio/córrego na superfície (os trechos em galeria correm por baixo e não aparecem)
+      o.kind = 'water';
+      o.w = waterWidth(t);
+      o.l = 0;
+      waters.push(o);
+    } else if (closed && isWaterArea(t)) {
+      o.kind = 'water';
+      o.area = true;
+      o.l = 0;
+      waters.push(o);
     } else continue;
     addIndex(
       tiles,
@@ -933,6 +947,7 @@ function offroadMove(X, Y) {
   if (surf.kind !== 'road' && terminals.some((q) => insidePoly([X, Y], q)))
     return { blocked: 'terminal' };
   if (surf.kind !== 'road' && vehicleHitsPlant(X, Y, a, pv.model)) return { blocked: 'tree' };
+  if (surf.kind !== 'road' && waterAt(tileObjects(X, Y), X, Y, 0.8)) return { blocked: 'water' };
   if (pedestrianInTheWay(X, Y, [...people.people, ...people.idle], level))
     return { blocked: 'person' };
   return surf;
@@ -1202,6 +1217,9 @@ function canWalk(X, Y, ignoreCar = false) {
   if (!ignoreCar && abandoned.some((o) => pointHitsVehicle(X, Y, o))) return false;
   return ![...traffic, ...official.buses].some((b) => b.l === 0 && pointHitsVehicle(X, Y, b));
 }
+function tileObjects(X, Y) {
+  return tiles.get(Math.floor(X / 250) + ',' + Math.floor(Y / 250)) || [];
+}
 /** A planta do parque existe (não cai em rua, prédio, trilho, posto…)? Fica em cache. */
 function plantAllowed(p) {
   const key = p.x + ',' + p.y;
@@ -1209,6 +1227,7 @@ function plantAllowed(p) {
   const objects = tiles.get(Math.floor(p.x / 250) + ',' + Math.floor(p.y / 250)) || [];
   const ok =
     boundary.inside(p.x, p.y) &&
+    !waterAt(objects, p.x, p.y, p.r * 0.6) &&
     clearPlant(
       p,
       streetRoadsAt(p.x, p.y),
@@ -1288,6 +1307,7 @@ function walkBlocked(X, Y) {
       if (Math.hypot(px - X, py - Y) < 0.18 + body) return true;
     }
   if (plantAt2(X, Y, body)) return true;
+  if (waterAt(tileObjects(X, Y), X, Y, body)) return true; // rio e córrego: só pela ponte
   return false;
 }
 function say(s) {
@@ -2073,6 +2093,12 @@ function makeMini() {
     drawShade(g, relief);
     drawContours(g, relief, scale);
   }
+  for (const o of waters)
+    if (o.area) {
+      path(g, o, true);
+      g.fillStyle = '#3a789f';
+      g.fill();
+    } else line(g, o, '#3a789f', Math.max(8, o.w * 1.5));
   for (const o of roads) line(g, o, '#a3ada0', 13);
   path(g, { p: boundary.ring }, true);
   g.strokeStyle = '#f4bd58';
@@ -2278,6 +2304,9 @@ function renderFrame() {
     ctx.fillStyle = textures.grass;
     ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
   }
+  // Rios e córregos no chão, antes das ruas: pontes e viadutos passam sempre por cima.
+  const waterHere = visible.filter((o) => o.kind === 'water');
+  if (waterHere.length) drawWater(ctx, waterHere, simTime, zoom);
   for (const o of visible.filter((o) => o.kind === 'lot')) {
     path(ctx, o, true);
     ctx.fillStyle = zoom >= 2 ? textures.roadCement : '#a3a196';
@@ -3622,7 +3651,10 @@ function frame(now) {
         // Calçada e terreno (grama, terra): pode andar, com solavanco e velocidade limitada.
         // Prédios e trilhos são colisão; pedestre só faz o carro parar.
         if (off.blocked === 'person') v = 0;
-        else if (off.blocked === 'terminal') {
+        else if (off.blocked === 'water') {
+          v = 0;
+          say('Rio · passe pela ponte');
+        } else if (off.blocked === 'terminal') {
           v = 0;
           say('Terminal de ônibus · entrada só para ônibus');
         } else if (off.blocked) {
