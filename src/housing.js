@@ -46,28 +46,8 @@ export function selectHouses(buildings, roadsAt, allowed = () => true) {
       Number(b.id) % 47 !== 0
     )
       continue;
-    const area = houseArea(b.p);
-    if (area < 40 || area > 450) continue;
-    const door = findDoor(b, roadsAt);
-    if (!door || !allowed(...door.outer)) continue;
-    const road = roadsAt(...door.outer)
-      .filter((r) => r.l === 0)
-      .map((r) => ({ r, h: projection(...door.outer, r) }))
-      .sort((a, b) => a.h.distance - b.h.distance)[0];
-    if (!road || road.h.distance > 25) continue;
-    const id = 'house:' + b.id,
-      offer = Number(b.id) % 2 ? 'rent' : 'sale',
-      p = {
-        id,
-        name:
-          'Casa ' + housePrice(area).size.toLowerCase() + ' · ' + (road.r.t?.name || 'Residencial'),
-        kind: ['house', 'Imóvel', '#e8bc72', '🏠'],
-        p: door.outer,
-        area,
-        ...housePrice(area),
-        offer,
-        interior: { building: b, door },
-      };
+    const p = makeHouse(b, roadsAt, allowed);
+    if (!p) continue;
     const cell = Math.floor(p.p[0] / 500) + ',' + Math.floor(p.p[1] / 500);
     if ((cells.get(cell) || 0) >= 8) continue;
     cells.set(cell, (cells.get(cell) || 0) + 1);
@@ -75,6 +55,32 @@ export function selectHouses(buildings, roadsAt, allowed = () => true) {
     out.push(p);
   }
   return out;
+}
+/**
+ * Imóvel a partir de um prédio residencial: porta virada para uma rua térrea a até 25 m.
+ * @param {(...args: any[]) => any} [allowed]
+ */
+export function makeHouse(b, roadsAt, allowed = () => true) {
+  const area = houseArea(b.p);
+  if (area < 40 || area > 450) return null;
+  const door = findDoor(b, roadsAt);
+  if (!door || !allowed(...door.outer)) return null;
+  const road = roadsAt(...door.outer)
+    .filter((r) => r.l === 0)
+    .map((r) => ({ r, h: projection(...door.outer, r) }))
+    .sort((a, b) => a.h.distance - b.h.distance)[0];
+  if (!road || road.h.distance > 25) return null;
+  return {
+    id: 'house:' + b.id,
+    name: 'Casa ' + housePrice(area).size.toLowerCase() + ' · ' + (road.r.t?.name || 'Residencial'),
+    kind: ['house', 'Imóvel', '#e8bc72', '🏠'],
+    p: door.outer,
+    area,
+    ...housePrice(area),
+    offer: Number(b.id) % 2 ? 'rent' : 'sale',
+    interior: { building: b, door },
+    road: road.r,
+  };
 }
 export function acquire(s, p) {
   if (s.contracts[p.id]) return 'Imóvel já contratado';

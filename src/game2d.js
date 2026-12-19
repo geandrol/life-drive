@@ -17,6 +17,8 @@ import {
   storeCar,
   retrieveCar,
   money,
+  MONTH_SECONDS,
+  makeHouse,
 } from './housing.js';
 import { redSignalClearance } from './signals.js';
 import {
@@ -134,6 +136,7 @@ import { loadVehicleSprites } from './vehicle-sprites.js';
 import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
 import { makeRider } from './riders.js';
 import { updateLaneChange } from './lane-change.js';
+import { clipToRoads, ringArea } from './clip-buildings.js';
 import { handling, vehicleName, withArticle } from './handling.js';
 import { personLook, drawPerson } from './pedestrians.js';
 import {
@@ -285,6 +288,9 @@ const PLAYER_RIDER = {
   longHair: false,
   box: null,
 };
+let startHold = false,
+  clippedBuildings = 0,
+  startHouse = null;
 let pv = OWN_CAR,
   ownState = null,
   abandoned = [],
@@ -418,6 +424,7 @@ async function ingest(data) {
   segments = [];
   grid = new Map();
   tiles = new Map();
+  clippedBuildings = 0;
   traffic = [];
   arcs = [];
   outgoing = new Map();
@@ -543,6 +550,55 @@ async function ingest(data) {
   spawn = (choices.length ? choices : insideSegments).reduce((b, r) =>
     score(r) < score(b) ? r : b,
   );
+  // Casas que avançam sobre o asfalto (erro comum do mapeamento): recorta a parte que cai
+  // na rua. Se sobrar pouco da casa, ela fica inteira mas desenhada por baixo da rua.
+  await yieldLoading('Ajustando casas às ruas');
+  let clipDeadline = performance.now() + 12;
+  for (const o of buildings) {
+    if (performance.now() >= clipDeadline) {
+      await yieldLoading();
+      clipDeadline = performance.now() + 12;
+    }
+    if (o.canopy || o.l !== 0) continue;
+    const near = new Set();
+    for (let gx = Math.floor((o.box[0] - 8) / 40); gx <= Math.floor((o.box[2] + 8) / 40); gx++)
+      for (let gy = Math.floor((o.box[1] - 8) / 40); gy <= Math.floor((o.box[3] + 8) / 40); gy++)
+        for (const r of grid.get(gx + ',' + gy) || []) {
+          // só trechos cuja faixa (asfalto + calçada) alcança a caixa do prédio
+          const m = r.w / 2 + 2;
+          if (
+            r.l === 0 &&
+            Math.max(r.p[0], r.q[0]) + m > o.box[0] &&
+            Math.min(r.p[0], r.q[0]) - m < o.box[2] &&
+            Math.max(r.p[1], r.q[1]) + m > o.box[1] &&
+            Math.min(r.p[1], r.q[1]) - m < o.box[3]
+          )
+            near.add(r);
+        }
+    if (!near.size) continue;
+    // asfalto + 1,5 m de calçada (de 2 m) onde a rua tem calçada; acessos sem calçada, só o asfalto
+    const res = clipToRoads(o.p, [...near], (r) =>
+      r.t.highway !== 'service' &&
+      r.t.sidewalk !== 'no' &&
+      !/motorway|trunk/.test(r.t.highway || '')
+        ? SIDEWALK_WIDTH * 0.75
+        : 0.15,
+    );
+    if (!res) continue;
+    const area = Math.abs(ringArea(o.p)),
+      left = area - res.cut;
+    if (res.p.length < 4 || left < Math.max(12, area * 0.4)) {
+      o.invadesRoad = true;
+      continue;
+    }
+    o.p = res.p;
+    o.box = res.p.reduce(
+      (b, [X, Y]) => [Math.min(b[0], X), Math.min(b[1], Y), Math.max(b[2], X), Math.max(b[3], Y)],
+      [Infinity, Infinity, -Infinity, -Infinity],
+    );
+    o.clipped = true;
+    clippedBuildings++;
+  }
   // Prédio cruzado por uma via marcada como coberta (covered=yes) é uma cobertura — a das
   // bombas de um posto, por exemplo — e não um prédio fechado: o carro passa por baixo.
   for (const r of segments) {
@@ -593,6 +649,28 @@ async function ingest(data) {
     (X, Y) => boundary.inside(X, Y) && !buildingsNear(X, Y),
   );
   places.push(...houses);
+  // Casa inicial: a mais próxima do centro com a porta virada para uma rua com nome. O jogo
+  // começa com o carro na garagem dela, e ela é a casa do jogador.
+  startHouse = pickStartHouse(
+    buildings.filter((o) => !o.canopy && !o.interiorPlace && !o.sign && isHomeBuilding(o)),
+    spawn,
+  );
+  if (startHouse) {
+    startHouse.interior.building.interiorPlace = startHouse;
+    houses.push(startHouse);
+    places.push(startHouse);
+  }
+  if (startHouse && !Object.keys(housing.contracts).length && !housing.garage) {
+    housing.contracts[startHouse.id] = {
+      type: 'sale',
+      rent: startHouse.rent,
+      next: housing.time + MONTH_SECONDS,
+      starter: true,
+    };
+    saveHousing();
+  }
+  if (startHouse && housing.contracts[startHouse.id])
+    startHouse.name = 'Sua casa · ' + startHouse.name.split(' · ').slice(1).join(' · ');
   placeTiles = new Map();
   for (const o of places) addIndex(placeTiles, o, [...o.p, ...o.p], 250);
   await yieldLoading('Preparando semáforos');
@@ -982,9 +1060,78 @@ function reset() {
   const off = laneOffset(spawn.t, spawn.w);
   x -= Math.sin(a) * off;
   y += Math.cos(a) * off;
+  if (startHouse) {
+    const g = garageSpot(startHouse);
+    x = g.x;
+    y = g.y;
+    a = g.a;
+    current = g.road || spawn;
+    surface = 'sidewalk';
+    startHold = true; // freio de mão puxado na garagem até acelerar
+  }
   v = 0;
   keys.clear();
   traffic = [];
+}
+/** Casa de verdade: residencial no OSM, ou prédio genérico com tamanho e formato de casa. */
+function isHomeBuilding(o) {
+  const t = o.t?.building;
+  if (['house', 'detached', 'residential', 'semidetached_house', 'terrace'].includes(t))
+    return true;
+  if (t !== 'yes' || o.t.shop || o.t.amenity || o.t.name) return false;
+  const w = o.box[2] - o.box[0],
+    h = o.box[3] - o.box[1],
+    area = Math.abs(ringArea(o.p));
+  return area >= 50 && area <= 220 && Math.max(w, h) / Math.max(1, Math.min(w, h)) < 3;
+}
+/**
+ * Casa inicial: prédio residencial perto do ponto de partida antigo, com a porta a poucos
+ * metros de uma rua com nome (a calçada vira a entrada da garagem).
+ */
+function pickStartHouse(list, seg) {
+  if (!seg) return null;
+  const c = [(seg.p[0] + seg.q[0]) / 2, (seg.p[1] + seg.q[1]) / 2];
+  const sorted = list
+    .filter(
+      (b) => Math.hypot((b.box[0] + b.box[2]) / 2 - c[0], (b.box[1] + b.box[3]) / 2 - c[1]) < 600,
+    )
+    .sort(
+      (p, q) =>
+        Math.hypot((p.box[0] + p.box[2]) / 2 - c[0], (p.box[1] + p.box[3]) / 2 - c[1]) -
+        Math.hypot((q.box[0] + q.box[2]) / 2 - c[0], (q.box[1] + q.box[3]) / 2 - c[1]),
+    );
+  let best = null;
+  for (const b of sorted.slice(0, 400)) {
+    const h = makeHouse(b, streetRoadsAt, (X, Y) => boundary.inside(X, Y));
+    const door = h?.interior?.door;
+    if (!door) continue;
+    const road = streetRoadsAt(...door.outer)
+      .filter(
+        (r) =>
+          r.l === 0 &&
+          r.t?.name &&
+          ['residential', 'living_street', 'unclassified', 'tertiary'].includes(r.t.highway),
+      )
+      .map((r) => ({ r, d: roadProjection(...door.outer, r).distance - r.w / 2 }))
+      .sort((a, b) => a.d - b.d)[0];
+    if (!road || road.d > 7 || road.d < 1.5) continue;
+    best = { h, road: road.r };
+    break;
+  }
+  if (best) best.h.startRoad = best.road;
+  return best?.h || null;
+}
+/** Carro na garagem (frente da casa), de bico para a rua. */
+function garageSpot(h) {
+  const door = h.interior.door,
+    [L] = vehicleSize('sedan'),
+    back = L / 2 + 0.35;
+  return {
+    x: door.mid[0] + door.n[0] * back,
+    y: door.mid[1] + door.n[1] * back,
+    a: Math.atan2(door.n[1], door.n[0]),
+    road: h.startRoad,
+  };
 }
 function newGame() {
   if (!spawn) return;
@@ -3424,6 +3571,10 @@ function frame(now) {
       throttle *= powerFactor(condition);
       audioThrottle = throttle;
       v = playerSpeed(v, throttle, braking, dt, roadSlope, handling(pv.model));
+      if (startHold) {
+        if (throttle !== 0) startHold = false;
+        else v = 0;
+      }
       a +=
         steer *
         (Math.abs(v) < 0.3 ? 1 : Math.min(1, Math.abs(v) / 3) * Math.sign(v)) *
