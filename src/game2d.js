@@ -136,6 +136,7 @@ import { loadVehicleSprites } from './vehicle-sprites.js';
 import { fleetColor, truckPaint, wantsPolice, POLICE_COLOR } from './fleet.js';
 import { makeRider } from './riders.js';
 import { updateLaneChange } from './lane-change.js';
+import { createJunctions, requestJunction, holdsJunction, releaseJunctions } from './junctions.js';
 import { clipToRoads, ringArea } from './clip-buildings.js';
 import { isWaterway, isWaterArea, waterWidth, waterAt, drawWater } from './water.js';
 import { handling, vehicleName, withArticle } from './handling.js';
@@ -229,6 +230,9 @@ let roads = [],
   tiles = new Map(),
   arcs = [],
   outgoing = new Map(),
+  nodeLinks = new Map(),
+  nodeRadius = new Map(),
+  junctions = createJunctions(),
   traffic = [],
   current,
   spawn,
@@ -431,6 +435,9 @@ async function ingest(data) {
   traffic = [];
   arcs = [];
   outgoing = new Map();
+  nodeLinks = new Map();
+  nodeRadius = new Map();
+  junctions = createJunctions();
   let processed = 0,
     deadline = performance.now() + 12;
   for (const e of data.elements) {
@@ -1758,6 +1765,16 @@ function buildTraffic() {
       if (!outgoing.has(from)) outgoing.set(from, []);
       outgoing.get(from).push(r);
     }
+    // vizinhos de cada nó (sem sentido): 3 ou mais = cruzamento
+    for (const [a2, b2] of [
+      [s.nodes[0], s.nodes[1]],
+      [s.nodes[1], s.nodes[0]],
+    ]) {
+      if (!nodeLinks.has(a2)) nodeLinks.set(a2, new Set());
+      nodeLinks.get(a2).add(b2);
+      // raio do cruzamento: metade da via mais larga que chega nele + folga
+      nodeRadius.set(a2, Math.max(nodeRadius.get(a2) || 0, s.w / 2 + 1.2));
+    }
   }
 }
 function nextTrafficArc(b, r) {
@@ -1934,6 +1951,8 @@ function updateTraffic(dt) {
       if (t === b || t.l !== b.l || Math.abs(t.x - b.x) > 45 || Math.abs(t.y - b.y) > 45) continue;
       const gap = followingGap(b, t);
       if (!Number.isFinite(gap)) continue;
+      // um "vê" o outro à frente e vice-versa (encostados no fim da curva): só um cede
+      if (gap < 1 && t.r && goesFirst(b, t) && Number.isFinite(followingGap(t, b))) continue;
       if (gap < 4 && (!blocker || gap < blocker.gap)) blocker = { t, gap };
       if (!squeezing) target = Math.min(target, Math.max(0, (gap - 1.2) * 0.8));
     }
@@ -1960,6 +1979,21 @@ function updateTraffic(dt) {
     // Lombada à frente: reduz antes e passa devagar.
     const hump = bumpIndex && bumpAhead(nearby(bumpIndex, b.x, b.y, 30), b.x, b.y, r.angle, 28);
     if (hump) target = Math.min(target, bumpSpeed(hump.bump.kind) + Math.max(0, hump.dist) * 0.55);
+    // Cruzamento: só entra com a vez (ninguém cruzando o caminho) e com espaço na saída.
+    const toEnd = r.len - b.d,
+      half = vehicleSize(b.model)[0] / 2,
+      // para antes da borda da rua transversal (não dentro do cruzamento)
+      stopAt = toEnd - half - Math.min(9, nodeRadius.get(r.to) || 4);
+    if (
+      b.nextArc &&
+      stopAt < 5 &&
+      (nodeLinks.get(r.to)?.size || 0) >= 3 &&
+      !holdsJunction(junctions, b, r.to)
+    ) {
+      if (stopAt < 0.4 || requestJunction(junctions, b, simTime, (arc) => exitBlocked(b, arc)))
+        requestJunction(junctions, b, simTime, () => false);
+      else target = Math.min(target, Math.sqrt(8 * Math.max(0, stopAt - 0.3)));
+    }
     const next = b.nextArc ? [b.nextArc] : [];
     if (next.length && next.every((n) => Math.cos(n.angle - r.angle) < 0.75) && r.len - b.d < 12)
       target = Math.min(target, isHeavy(b.model) ? 2.5 : 4);
@@ -1987,10 +2021,9 @@ function updateTraffic(dt) {
     }
     b.d = Math.min(b.d, b.r.len);
     pos(b);
-    unstick(b, dt, red, blocker);
     // Ao destravar, só atravessa outro veículo do trânsito; carro do jogador, veículos
     // largados e pedestres continuam sólidos.
-    if (
+    const hit =
       !b.dead &&
       movingCollision(
         old,
@@ -2002,13 +2035,36 @@ function updateTraffic(dt) {
             Math.abs(t.y - b.y) < 40 &&
             (!squeezing || !(t.r || t.route || t.bus)),
         ),
-      )
-    ) {
+      );
+    if (hit) {
       Object.assign(b, old);
       b.speed = 0;
-    }
+      // preso na curva por outro carro do trânsito que também entrou no cruzamento: em vez
+      // de os dois se esperarem para sempre, destrava (passa devagar) depois de 1,5 s
+      if (hit.r && old.r.len - old.d < 10) b.jammed = (b.jammed || 0) + dt;
+      if (b.jammed > 1.5 && !(b.squeeze > 0) && !solidNear(b)) {
+        b.squeeze = 2;
+        b.jammed = 0;
+      }
+    } else if (b.speed > 1) b.jammed = 0;
+    // depois da colisão: carro barrado por quem cruza também conta como travado
+    unstick(b, dt, red, blocker);
   }
   traffic = traffic.filter((b) => !b.dead);
+  releaseJunctions(junctions, new Set(traffic), simTime);
+}
+/** Desempate entre dois carros do trânsito que se bloqueiam mutuamente. */
+function goesFirst(b, t) {
+  if (b.r === t.r) return b.d > t.d;
+  const hb = holdsJunction(junctions, b, b.r.to),
+    ht = holdsJunction(junctions, t, t.r.to);
+  if (hb !== ht) return hb;
+  return (b.seed || 0) > (t.seed || 0);
+}
+/** Fila parada logo na saída do cruzamento: entrar agora fecharia o cruzamento. */
+function exitBlocked(b, arc) {
+  const need = vehicleSize(b.model)[0] + 2.5;
+  return traffic.some((t) => t !== b && t.r === arc && t.d < need && t.speed < 1.5);
 }
 /**
  * Trânsito travado: quem está parado atrás de outro veículo buzina; depois de 5 s tenta
