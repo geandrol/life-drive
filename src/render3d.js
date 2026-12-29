@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   CAR_MODELS_3D,
+  carHeight3d,
   carModel3d,
   dashes,
   height3d,
@@ -87,6 +88,20 @@ function facadeTexture() {
   return t;
 }
 
+/** Estica o modelo para o tamanho real (comprimento em Z, largura em X) com as rodas no chão. */
+function fit(o, L, W, H) {
+  const box = new THREE.Box3().setFromObject(o);
+  const sx = W / Math.max(0.01, box.max.x - box.min.x),
+    sy = H / Math.max(0.01, box.max.y - box.min.y),
+    sz = L / Math.max(0.01, box.max.z - box.min.z);
+  o.scale.set(sx, sy, sz);
+  o.position.set(
+    -((box.max.x + box.min.x) / 2) * sx,
+    -box.min.y * sy,
+    -((box.max.z + box.min.z) / 2) * sz,
+  );
+}
+
 /** Desenho simples para o que ainda não tem modelo (motos, bicicletas, ônibus). */
 function boxVehicle(L, W, H, color, windows = false) {
   const g = new THREE.Group();
@@ -150,6 +165,7 @@ export class World3D {
     this.camTarget = new THREE.Vector3();
     this.clock = performance.now();
     this.mixers = new Set();
+    this.deck = new Map(); // pontos do tabuleiro dos viadutos, para a altura dos veículos
     this.ghost = new THREE.MeshBasicMaterial({
       color: '#ffe7a0',
       transparent: true,
@@ -307,7 +323,7 @@ export class World3D {
   terrainMesh(w) {
     const t = w.terrain;
     const [x0, y0, x1, y1] = w.bounds;
-    const step = 20,
+    const step = 10,
       nx = Math.max(2, Math.ceil((x1 - x0) / step) + 1),
       ny = Math.max(2, Math.ceil((y1 - y0) / step) + 1);
     const pos = [],
@@ -319,7 +335,7 @@ export class World3D {
       for (let ix = 0; ix < nx; ix++) {
         const X = x0 + ix * step,
           Y = y0 + iy * step;
-        pos.push(X, t ? this.ground(X, Y) - 0.05 : -0.05, Y);
+        pos.push(X, t ? this.ground(X, Y) - 0.2 : -0.2, Y);
         tmpColor.copy(base).lerp(dry, (seedOf(ix * 7919 + iy) % 100) / 300);
         colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
         if (ix && iy) {
@@ -357,6 +373,11 @@ export class World3D {
         z[i] = Math.max(za + (zb - za) * f + lift * (o.t.bridge ? 1 : ramp), z[i] + 0.02);
       }
       o.z3d = { p, z };
+      for (let i = 0; i < p.length; i++) {
+        const k = Math.floor(p[i][0] / 10) + ',' + Math.floor(p[i][1] / 10);
+        if (!this.deck.has(k)) this.deck.set(k, []);
+        this.deck.get(k).push({ x: p[i][0], y: p[i][1], z: z[i], l: o.l });
+      }
     }
     return z;
   }
@@ -376,15 +397,22 @@ export class World3D {
   /** Faixa ao longo da linha `p` com altura por ponto (função de índice ou de x,y). */
   strip(batch, p, half, zAt, color, kind, lift = 0, skirt = 0) {
     if (p.length < 2) return;
-    const { left, right } = ribbon(p, half);
     const h = (i) =>
       (typeof zAt === 'function' && zAt.length >= 2 ? zAt(p[i][0], p[i][1]) : zAt(i)) + lift;
-    for (let i = 1; i < left.length; i++) {
+    // um retângulo por trecho (sem emenda em ângulo, que espeta nas curvas fechadas) e um
+    // disco em cada dobra e nas pontas: curvas e cruzamentos ficam arredondados e sem buracos
+    for (let i = 1; i < p.length; i++) {
+      const dx = p[i][0] - p[i - 1][0],
+        dy = p[i][1] - p[i - 1][1],
+        len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      const nx = (-dy / len) * half,
+        ny = (dx / len) * half;
       const b = batch(p[i][0], p[i][1], kind);
-      const a0 = [left[i - 1][0], h(i - 1), left[i - 1][1]],
-        a1 = [left[i][0], h(i), left[i][1]],
-        b1 = [right[i][0], h(i), right[i][1]],
-        b0 = [right[i - 1][0], h(i - 1), right[i - 1][1]];
+      const a0 = [p[i - 1][0] + nx, h(i - 1), p[i - 1][1] + ny],
+        a1 = [p[i][0] + nx, h(i), p[i][1] + ny],
+        b1 = [p[i][0] - nx, h(i), p[i][1] - ny],
+        b0 = [p[i - 1][0] - nx, h(i - 1), p[i - 1][1] - ny];
       b.quad(a0, a1, b1, b0, color);
       if (skirt) {
         // laterais do viaduto (mureta e espessura do tabuleiro)
@@ -406,6 +434,29 @@ export class World3D {
         );
         w.quad(dn(b0, skirt), dn(b1, skirt), dn(a1, skirt), dn(a0, skirt), '#8f8c84');
       }
+    }
+    for (let i = 0; i < p.length; i++) {
+      if (i > 0 && i < p.length - 1) {
+        const ax = p[i][0] - p[i - 1][0],
+          ay = p[i][1] - p[i - 1][1],
+          bx = p[i + 1][0] - p[i][0],
+          by = p[i + 1][1] - p[i][1];
+        const cross = Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1);
+        if (cross < 0.05) continue; // trecho reto: sem disco
+      }
+      this.disc(batch(p[i][0], p[i][1], kind), p[i][0], p[i][1], half, h(i), color);
+    }
+  }
+  disc(b, x, y, r, z, color, n = 12) {
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2,
+        a1 = ((k + 1) / n) * Math.PI * 2;
+      b.tri(
+        [x, z, y],
+        [x + Math.cos(a1) * r, z, y + Math.sin(a1) * r],
+        [x + Math.cos(a0) * r, z, y + Math.sin(a0) * r],
+        color,
+      );
     }
   }
 
@@ -588,7 +639,15 @@ export class World3D {
       light,
       w.heads
         .filter((h) => !h.ped && h.l === 0)
-        .map((h) => ({ x: h.p[0], y: h.p[1], rot: -Math.PI / 2 - h.angle })),
+        .map((h) => {
+          // poste na calçada à direita de quem chega (mão de direção brasileira)
+          const off = (h.w || 7) / 2 + 0.8;
+          return {
+            x: h.p[0] - Math.sin(h.angle) * off,
+            y: h.p[1] + Math.cos(h.angle) * off,
+            rot: -Math.PI / 2 - h.angle,
+          };
+        }),
       4.8,
     );
   }
@@ -723,7 +782,7 @@ export class World3D {
   }
 
   /** Objeto 3D de um veículo do jogo (cria na primeira vez). */
-  vehicle(v, model, color, bus = false, length = 4.5) {
+  vehicle(v, model, color, bus = false, length = 4.5, width = 1.8) {
     let o = this.live.get(v);
     if (o && o.userData.kind === (bus ? 'bus' : model) && o.userData.color === color) return o;
     if (o) this.scene.remove(o);
@@ -733,9 +792,7 @@ export class World3D {
       const gltf = this.models.get(path)?.__value;
       if (gltf) {
         o = gltf.scene.clone(true);
-        const box = new THREE.Box3().setFromObject(o);
-        const s = length / Math.max(0.01, box.max.z - box.min.z);
-        o.scale.setScalar(s);
+        fit(o, length, width, carHeight3d(model));
         const mat = this.paint(path, gltf, color);
         const wheels = [];
         o.traverse((m) => {
@@ -755,8 +812,8 @@ export class World3D {
       o = bus
         ? boxVehicle(11.5, 2.55, 2.9, color, true)
         : length < 2.6
-          ? boxVehicle(length, 0.55, 0.9, color)
-          : boxVehicle(length, 1.8, 1.3, color, true);
+          ? boxVehicle(length, Math.min(0.8, width), 0.9, color)
+          : boxVehicle(length, width, 1.3, color, true);
       o.userData.wheels = [];
     }
     o.userData.kind = bus ? 'bus' : model;
@@ -775,8 +832,22 @@ export class World3D {
   /** Altura de um veículo do jogo: chão ou tabuleiro do viaduto. */
   heightAt(x, y, l = 0) {
     const g = this.ground(x, y);
-    if (!l || l < 0) return g;
-    return g + this.layerHeight(l);
+    if (!l || l < 0) return g + 0.09;
+    // em cima do viaduto: altura do tabuleiro mais perto (a mesma usada para desenhá-lo)
+    let best = null,
+      d = 15 * 15;
+    const cx = Math.floor(x / 10),
+      cy = Math.floor(y / 10);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (const q of this.deck.get(cx + i + ',' + (cy + j)) || []) {
+          const e = (q.x - x) ** 2 + (q.y - y) ** 2;
+          if (q.l === l && e < d) {
+            d = e;
+            best = q;
+          }
+        }
+    return best ? best.z + 0.09 : g + 0.09;
   }
 
   /**
@@ -818,8 +889,8 @@ export class World3D {
     // trânsito, ônibus, carros largados
     for (const t of s.traffic) {
       if (!near(t)) continue;
-      const len = t.bus ? 11.5 : s.size(t.model)[0];
-      const o = this.vehicle(t, t.model, t.bus ? s.busColor(t) : t.color, !!t.bus, len);
+      const [len, wid] = t.bus ? [11.5, 2.55] : s.size(t.model);
+      const o = this.vehicle(t, t.model, t.bus ? s.busColor(t) : t.color, !!t.bus, len, wid);
       this.place(o, t.x, t.y, t.r.angle + (t.yaw || 0), this.heightAt(t.x, t.y, t.l));
       this.spin(o, t.speed || 0, dt);
     }
@@ -830,12 +901,18 @@ export class World3D {
     }
     for (const t of s.parked) {
       if (!near(t)) continue;
-      const o = this.vehicle(t.key, t.model, t.color, false, s.size(t.model)[0]);
+      const o = this.vehicle(t.key, t.model, t.color, false, ...s.size(t.model).slice(0, 2));
       this.place(o, t.x, t.y, t.a, this.heightAt(t.x, t.y, t.l));
     }
     // veículo do jogador
     if (s.mode === 'drive') {
-      const o = this.vehicle('player', s.pv.model, s.pv.color, false, s.size(s.pv.model)[0]);
+      const o = this.vehicle(
+        'player',
+        s.pv.model,
+        s.pv.color,
+        false,
+        ...s.size(s.pv.model).slice(0, 2),
+      );
       this.place(o, px, py, s.a, pz);
       this.xray(o);
       this.spin(o, s.v, dt);
@@ -853,8 +930,8 @@ export class World3D {
           )?.__value;
           if (!gltf) continue;
           o = gltf.scene.clone(true);
-          const box = new THREE.Box3().setFromObject(o);
-          o.scale.setScalar(20.4 / Math.max(0.01, box.max.z - box.min.z));
+          // trem da CPTM: 20 m de comprimento, ~3 m de largura, ~4 m de altura
+          fit(o, 20.4, 3, 4);
           o.traverse((m) => m.isMesh && (m.castShadow = true));
           const g = new THREE.Group();
           g.add(o);
