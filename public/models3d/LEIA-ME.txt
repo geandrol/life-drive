@@ -1,0 +1,10 @@
+Modelos 3D do Modo 3D (beta)
+
+Kenney (www.kenney.nl) — licença Creative Commons Zero (CC0):
+- Car Kit 3.1 (cars/)
+- City Kit Roads 2.2 (props/)
+- City Kit Suburban 2.0 (trees/)
+- Train Kit 1.1 (train/)
+- Animated Characters Protagonists 1.2 (chars/)
+
+Só os modelos usados pelo jogo foram copiados; texturas de pele reduzidas para 512 px.

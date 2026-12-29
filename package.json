@@ -15,11 +15,13 @@
   },
   "devDependencies": {
     "@babylonjs/core": "^8.0.0",
+    "@types/three": "^0.188.0",
     "prettier": "^3.10.3",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
   },
   "dependencies": {
-    "polygon-clipping": "^0.15.7"
+    "polygon-clipping": "^0.15.7",
+    "three": "^0.188.0"
   }
 }
