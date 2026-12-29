@@ -175,3 +175,23 @@ export function carModel3d(model) {
   return CAR_MODEL[model] || null;
 }
 export const CAR_MODELS_3D = [...new Set(Object.values(CAR_MODEL))];
+
+// Altura real (m) de cada tipo, com as rodas: os modelos da Kenney são "fofinhos" e saem altos
+// e largos demais se só o comprimento for ajustado.
+const HEIGHT = {
+  suv: 1.75,
+  minivan: 1.8,
+  pickup: 1.8,
+  van: 2.1,
+  police: 1.65,
+  delivery: 2.7,
+  boxtruck: 3.4,
+  semi: 3.6,
+  flatbed: 2.6,
+  tanker: 2.9,
+  dump: 3.1,
+};
+/** Altura em metros do veículo 3D. */
+export function carHeight3d(model) {
+  return HEIGHT[model] || 1.5;
+}
