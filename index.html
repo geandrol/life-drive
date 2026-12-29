@@ -28,6 +28,13 @@
         height: 100dvh;
         touch-action: none;
       }
+      #c3d {
+        position: absolute;
+        inset: 0;
+      }
+      #c3d[hidden] {
+        display: none;
+      }
       #hud {
         position: absolute;
         top: 16px;
@@ -1060,6 +1067,7 @@
       </div>
     </section>
     <canvas id="c"></canvas>
+    <canvas id="c3d" hidden></canvas>
     <div id="left-stack">
       <div id="hud">
         <div class="hud-top">
@@ -1229,6 +1237,16 @@
         <label><input id="show-mini" type="checkbox" checked /> Minimapa</label>
       </p>
       <p>
+        <label><input id="mode-3d" type="checkbox" /> Modo 3D (beta)</label>
+      </p>
+      <p>
+        Câmera 3D
+        <select id="camera-3d">
+          <option value="tilt">Inclinada (norte para cima)</option>
+          <option value="chase">Atrás do veículo</option>
+        </select>
+      </p>
+      <p>
         <label><input id="camera-tilt" type="checkbox" checked /> Câmera inclinada 15°</label>
       </p>
       <p>
@@ -1337,7 +1355,8 @@
         Identificação geográfica · Sem afiliação comercial · GTFS SPTrans quando disponível ·
         Elevação: Copernicus DEM quando disponível · Dados:
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
-        Veículos: <a href="https://www.freepik.com/author/macrovector">macrovector / Freepik</a>
+        Veículos: <a href="https://www.freepik.com/author/macrovector">macrovector / Freepik</a> ·
+        Modelos 3D: <a href="https://kenney.nl">Kenney</a> (CC0)
       </p>
     </aside>
     <aside
@@ -1410,7 +1429,8 @@
     </div>
     <footer>
       Dados: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
-      Veículos: <a href="https://www.freepik.com/author/macrovector">macrovector / Freepik</a>
+      Veículos: <a href="https://www.freepik.com/author/macrovector">macrovector / Freepik</a> · 3D:
+      <a href="https://kenney.nl">Kenney</a>
     </footer>
     <script type="module" src="/src/game2d.js"></script>
   </body>

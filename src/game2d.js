@@ -66,6 +66,7 @@ import {
   drawCrosswalk,
   clearRoadDecoration,
   SIDEWALK_WIDTH,
+  roadStyle,
 } from './road-art.js';
 import { buildingStyle, drawFacades, drawRoofDetails } from './building-art.js';
 import { cameraProjection, roofLift, drawBuildingWalls } from './camera-tilt.js';
@@ -118,6 +119,7 @@ import {
   modelAllowed,
   vehicleSize,
   vehicleGap,
+  busColor,
 } from './vehicle-art.js';
 import { walkingVector, nearPolygon, nearBox, exitPosition, drawPlayer } from './player.js';
 import { surfaceAt, surfaceBump, sidewalkDrag, pedestrianInTheWay } from './curb.js';
@@ -2254,7 +2256,150 @@ function render() {
     zoom = base;
   }
 }
+// Modo 3D (beta): o mesmo jogo desenhado com Three.js, carregado só quando ligado.
+let world3d = null,
+  world3dLoading = null;
+const MODE3D_KEY = 'life-drive:mode3d:v1';
+try {
+  const saved = JSON.parse(localStorage.getItem(MODE3D_KEY) || 'null');
+  if (saved) {
+    $('mode-3d').checked = !!saved.on;
+    if (saved.camera) $('camera-3d').value = saved.camera;
+  }
+} catch {}
+function save3d() {
+  try {
+    localStorage.setItem(
+      MODE3D_KEY,
+      JSON.stringify({ on: $('mode-3d').checked, camera: $('camera-3d').value }),
+    );
+  } catch {}
+}
+$('mode-3d').onchange = () => {
+  save3d();
+  if ($('mode-3d').checked) start3d();
+};
+$('camera-3d').onchange = save3d;
+function ground3d() {
+  const ref = altitude(terrain, x, y) ?? 0;
+  return (X, Y) => (altitude(terrain, X, Y) ?? ref) - ref;
+}
+function start3d() {
+  if (!ready || world3d || world3dLoading) return;
+  say('Montando o Modo 3D…');
+  world3dLoading = (async () => {
+    try {
+      const { World3D } = await import('./render3d.js');
+      const w = new World3D($('c3d'));
+      const unique = new Set();
+      for (const list of tiles.values()) for (const o of list) unique.add(o);
+      const objects = [...unique];
+      const plants = [];
+      for (const o of greens) plants.push(...parkPlants(o, o.box, plantAllowed));
+      const box = roads.reduce(
+        (b, o) => [
+          Math.min(b[0], o.box[0]),
+          Math.min(b[1], o.box[1]),
+          Math.max(b[2], o.box[2]),
+          Math.max(b[3], o.box[3]),
+        ],
+        [Infinity, Infinity, -Infinity, -Infinity],
+      );
+      await w.build(
+        {
+          ground: ground3d(),
+          layerHeight: (l) => l * 6,
+          terrain,
+          bounds: box,
+          roads,
+          rails,
+          greens,
+          waters,
+          buildings,
+          lots: objects.filter((o) => o.kind === 'lot'),
+          plants,
+          props: streetProps,
+          heads: signals.heads,
+          platforms,
+          roadStyle,
+        },
+        async (n, label) => {
+          if (n % 10 === 0 || n === 100) say(label);
+          await yieldLoading();
+        },
+      );
+      world3d = w;
+    } catch (e) {
+      console.error(e);
+      say('Modo 3D indisponível: ' + (e?.message || e));
+      $('mode-3d').checked = false;
+    } finally {
+      world3dLoading = null;
+    }
+  })();
+}
+function render3d() {
+  const on =
+    $('mode-3d').checked && world3d && !mapView && mode !== 'interior' && ready && !menuOpen;
+  $('c3d').hidden = !on;
+  c.style.visibility = on ? 'hidden' : '';
+  if (!on) {
+    if ($('mode-3d').checked && ready) start3d();
+    return false;
+  }
+  const parkedList = [];
+  if (parked)
+    parkedList.push({
+      key: parked,
+      x: parked.x,
+      y: parked.y,
+      a: parked.a,
+      l: parked.road?.l || 0,
+      model: 'sedan',
+      color: OWN_CAR.color,
+    });
+  for (const o of abandoned)
+    parkedList.push({
+      key: o,
+      x: o.x,
+      y: o.y,
+      a: o.a,
+      l: o.road?.l || 0,
+      model: o.model,
+      color: o.color,
+    });
+  world3d.frame({
+    x,
+    y,
+    a,
+    v,
+    mode,
+    pv,
+    zoom,
+    camera: $('camera-3d').value,
+    playerLevel: current?.l || 0,
+    walkMoving,
+    running: pressed('ShiftLeft', 'ShiftRight'),
+    traffic,
+    buses: official.buses,
+    parked: parkedList,
+    trains,
+    people: [...people.people, ...(people.idle || [])],
+    sky: worldSky,
+    shadows: $('detailed-lighting').checked,
+    dpr: pixelRatio(devicePixelRatio, $('graphics-quality').value, adaptiveDpr),
+    size: vehicleSize,
+    busColor: (b) => busColor(b.route, b.paintVariant || 0),
+    railPosition,
+  });
+  return true;
+}
 function renderFrame() {
+  if (render3d()) {
+    worldSky = skyAt(gameHour(dayTime, $('day-night-mode').value));
+    $('game-clock').textContent = '🕒 ' + clockText(worldSky.hour) + ' · ' + worldSky.period;
+    return;
+  }
   let W = c.clientWidth,
     H = c.clientHeight,
     dpr = pixelRatio(devicePixelRatio, $('graphics-quality').value, adaptiveDpr);
